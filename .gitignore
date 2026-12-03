@@ -1,0 +1,13 @@
+# Secrets: real values live only in .env (see .env.example)
+.env
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+.ruff_cache/
+
+# SQLite databases (one per service, created at runtime)
+*.db
+*.sqlite3

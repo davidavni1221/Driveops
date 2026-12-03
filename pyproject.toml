@@ -1,0 +1,9 @@
+# Repo-wide tool settings. Each service has its own dependencies.
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+
+[tool.ruff.lint]
+# E/F: errors and undefined names · I: import order · B: common bugs · UP: modern Python syntax
+select = ["E", "F", "I", "B", "UP"]
