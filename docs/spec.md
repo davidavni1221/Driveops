@@ -1,60 +1,62 @@
 # DriveTrace — Failure Monitoring & Log Investigation for Drive-Data Ingestion
 
-Draft for approval · 03.12.2026 · Course project. All data, logs and runbooks are synthetic; the system does not document or reproduce any company's internal system.
+v2 · 04.12.2026 · Course project. All data, logs and runbooks are synthetic; the system does not document or reproduce any company's internal system.
 
 ## 1. Business and problem
-Mobileye collects drive data from test vehicles. A driver hands over a disk at a copy station; the data is copied (COPY), uploaded to the cloud (UPLOAD) and processed by a pipeline (PIPELINE) before data teams can use it.
-An operations team monitors this flow. Problems reach it in two ways: **alerts** (a stage failed or stalled) and **tickets** from data-consumer teams written in plain words: *"the rear camera is missing"*, *"the video freezes and jumps"*, *"I got gibberish"*.
-In both cases the operator must open the logs of that disk — thousands of noisy lines per stage — find the line that explains the problem, decide whether to fix it or route it, and explain it back to the team. This is slow, and the answer often isn't in the stage the team complained about.
-**Primary user:** operations engineer. **Secondary:** the teams that receive a routed case or a reply.
+Mobileye collects drive data from test vehicles: a disk is copied at a station (COPY), uploaded to the cloud (UPLOAD) and processed (PIPELINE) before data teams can use it.
+Problems reach the operations team as **alerts** (a stage failed or stalled) or as **tickets** from data teams in plain words: *"rear camera missing"*, *"video jumps"*, *"gibberish"*.
+To answer, the operator searches thousands of noisy log lines across three stages, and the cause is often not in the stage the team complained about.
+**Primary user:** operations engineer. **Secondary:** teams that receive a routed case or a reply.
 
 ## 2. Solution and scope
-DriveTrace collects stage events and logs from stations, raises alerts, accepts tickets, and gives the operator an **AI log investigation**: which stage failed, the exact log lines that prove it, which stages are ruled out, who should handle it, and a draft reply to the requesting team.
+DriveTrace collects stage events and logs, raises alerts, accepts tickets, and gives the operator an **AI log investigation**: which stage failed, the exact log lines that prove it, which stages are ruled out, who should handle it, and a draft reply.
 
 | In scope | Out of scope |
 |---|---|
-| 3 simulated stations; stages COPY → UPLOAD → PIPELINE → READY | Real hardware, disks, video or sensor data |
-| Synthetic log generator with realistic noise and one buried root cause | Real logs or internal formats |
-| Alerts (reported failures + server-side stall detection) and tickets in one case queue | Automatic team assignment; automatic fixes or re-runs |
-| Case handling: investigate, assign to a team or resolve, notes, history | Jira/Slack integration, email/SMS |
-| AI investigation with line-level citations, verified by the server | Free-form chatbot |
+| 3 simulated stations; COPY → UPLOAD → PIPELINE → READY | Real hardware, disks, video or sensor data |
+| Synthetic noisy logs with one buried root cause | Real logs or internal formats |
+| Alerts (reported failures + stall detection) and tickets in one case queue | Automatic team assignment, fixes or re-runs |
+| Case handling: investigate, assign or resolve, notes, history | Jira/Slack, email/SMS |
+| AI investigation with line citations verified by the server | Free-form chatbot |
 
-The **simulator** replaces stations, pipeline and requesting teams. It is controlled from a panel in the UI so reviewers can trigger scenarios themselves, and it uses the same APIs a real source would use.
+A **simulator** replaces stations, pipeline and requesting teams. Reviewers run it from a UI panel; it uses the same APIs a real source would.
 
 ## 3. User flow and scenarios
 **Main demo (ticket):**
-1. Simulator panel → scenario "rear camera missing" → Start. The run completes normally (all stages READY).
-2. The simulator, acting as team DI, opens a ticket: *"Drive D-1042 — no rear camera footage."*
-3. The ticket appears in the case queue as OPEN, unassigned. The operator opens it → INVESTIGATING.
-4. "Investigate" → the result shows: failed stage = VEHICLE; evidence = the COPY manifest line `sensor=rear_cam files=0` and an earlier `rear_cam: device not responding`; ruled out = UPLOAD, PIPELINE (checksums match); suggested owner = vehicle hardware team; a draft reply to DI.
-5. Clicking a citation scrolls the log viewer to the highlighted line.
-6. The operator edits the reply, adds a note, assigns to the suggested team or resolves.
+1. Simulator panel → "rear camera missing" → Start. The run completes normally; the simulator then opens a ticket as team DI: *"D-1042 — no rear camera footage."*
+2. The case appears OPEN and unassigned. The operator opens it → INVESTIGATING → "Investigate".
+3. Result: failed stage VEHICLE; evidence = COPY manifest `sensor=rear_cam files=0` and an earlier `rear_cam: device not responding`; UPLOAD and PIPELINE ruled out (checksums match); suggested owner; draft reply.
+4. Clicking a citation scrolls the log viewer to that line. The operator edits the reply, then assigns or resolves.
 
-**Second demo (alert):** scenario "upload stalls" → after 60 s with no progress an alert case opens → the investigation summarizes the last lines of the incomplete UPLOAD log (repeated timeouts) and separates "destination not responding" from "station stopped reporting".
+**Second demo (alert):** "upload stalls" → 60 s without progress opens an alert case → the investigation reads the last lines of the incomplete UPLOAD log (repeated timeouts).
 
-| # | Type | What the requester / system sees | Where the cause is in the logs | Expected conclusion |
+| # | Type | Problem | Cause in the logs | Expected conclusion |
 |---|---|---|---|---|
-| 1 | Ticket | "Rear camera footage missing" | COPY manifest `rear_cam files=0`; earlier `device not responding` | Camera didn't record; ingestion is fine |
-| 2 | Ticket | "Video freezes and jumps" | COPY `read retry` on bad sector, then `frame gap 12:04:10–12:04:31` | 21 s unreadable on disk; not a player bug |
-| 3 | Ticket | "Data is gibberish" | UPLOAD `connection reset` → `resume from offset` mismatch; final checksum ≠ COPY checksum | Corrupted during upload resume; re-upload |
-| 4 | Alert | `UPLOAD_NO_PROGRESS` (detected) | UPLOAD log ends without `completed`; last lines are timeouts | Stall at upload destination |
-| 5 | Alert | `COPY_DEVICE_REMOVED` | COPY `device removed` mid-copy | Partial copy; disk pulled early |
-| 6 | Alert | `PIPELINE_SCHEMA_UNSUPPORTED` | PIPELINE `unsupported schema version 4.2`; COPY header shows new firmware | Cause is upstream firmware, not the pipeline |
-| + | Eval only | no space on station · GPS time sync lost · upload 403 | — | Used in AI evaluation |
+| 1 | Ticket | Rear camera missing | COPY manifest `rear_cam files=0`; earlier `device not responding` | Camera didn't record (VEHICLE) |
+| 2 | Ticket | Video jumps | COPY `read retry` on bad sector, then `frame gap` | Unreadable disk area (COPY) |
+| 3 | Ticket | Gibberish | UPLOAD `connection reset` → bad `resume from offset`; checksum ≠ COPY | Corrupted on resume (UPLOAD) |
+| 4 | Alert | `UPLOAD_NO_PROGRESS` | UPLOAD log ends without `completed`; last lines timeouts | Stall at destination (UPLOAD) |
+| 5 | Alert | `COPY_DEVICE_REMOVED` | COPY `device removed` mid-copy | Disk pulled early (COPY) |
+| 6 | Alert | `PIPELINE_SCHEMA_UNSUPPORTED` | `unsupported schema version 4.2`; COPY header shows new firmware | Upstream firmware (VEHICLE) |
+| 7–9 | Eval only | no space on station · GPS sync lost · upload 403 | — | AI evaluation |
 
-Plus 10 healthy runs as background data.
+Plus 10 healthy background runs.
 
 ```mermaid
 stateDiagram-v2
   [*] --> OPEN
   OPEN --> INVESTIGATING
   INVESTIGATING --> ASSIGNED: route to team
-  INVESTIGATING --> RESOLVED: solved by ops (note)
+  INVESTIGATING --> RESOLVED: note
   ASSIGNED --> RESOLVED: note
   RESOLVED --> OPEN: alert recurs
 ```
 
-**Rules:** cases open **unassigned** — deciding the owner is part of the operator's job; the AI only suggests. Run status (`IN_PROGRESS / FAILED / READY`) is separate from case status. No progress is a *suspected* stall, so the UI shows both last progress and last report time. Case creation is rule-based and works when the model is down.
+**Rules:**
+- Cases open **unassigned**; the operator sets the owner, the AI only suggests.
+- Run status (`IN_PROGRESS / FAILED / READY`) is separate from case status.
+- No progress is a *suspected* stall: the UI shows both last progress and last report time.
+- Case creation is rule-based and works when the model is down.
 
 ## 4. Service architecture
 
@@ -72,47 +74,39 @@ flowchart LR
 
 | Service | Responsibility | Owns | Main REST |
 |---|---|---|---|
-| **Telemetry** | Ingest events and log lines, run state, stall detection, publish alerts | stations, runs, events, log_lines, outbox | `POST /runs` · `POST /runs/{id}/events` · `POST /runs/{id}/logs` · `GET /runs?disk_id=` · `GET /runs/{id}/context` · `GET /runs/{id}/logs?stage=&from=&to=` |
-| **Cases** | Alert + ticket queue, case handling, history, serves the UI | cases, case_actions, investigations (copy) | `POST /cases` (ticket) · `GET /cases` · `GET /cases/{id}` · `PATCH /cases/{id}` · `POST /cases/{id}/investigate` |
-| **Analyzer** | Log extraction, runbook retrieval, LLM call, output validation, tracing | runbooks, analysis records | `POST /analyses` · `GET /analyses/{id}` |
-| Simulator (tool) | Generates logs from scenario files, sends events, logs and tickets | scenario files | `POST /scenarios/{name}/start` |
+| **Telemetry** | Ingest events and logs, run state, stall detection, publish alerts | stations, runs, events, log_lines, outbox | `POST /runs` · `POST /runs/{id}/events` · `POST /runs/{id}/logs` · `GET /runs?disk_id=` · `GET /runs/{id}/context` · `GET /runs/{id}/logs?stage=&from=&to=` |
+| **Cases** | Alert + ticket queue, case handling, history, UI | cases, case_actions | `POST /cases` · `GET /cases` · `GET /cases/{id}` · `PATCH /cases/{id}` · `POST /cases/{id}/investigate` |
+| **Analyzer** | Log extraction, runbook retrieval, LLM call, validation, tracing | runbooks, analyses | `POST /analyses` · `GET /analyses/{id}` |
+| Simulator (tool) | Generates logs from scenario files; sends events, logs, tickets | scenario files | `POST /scenarios/{name}/start` |
 
-No service reads another's database. Workers (stall detector, outbox publisher, SQS consumer) belong to their service.
-
-**Log line format:** `2026-12-12T10:15:02.123Z WARN [upload] connection reset by peer chunk=1832/9000`
+No service reads another's database. Log line: `2026-12-12T10:15:02.123Z WARN [upload] connection reset by peer chunk=1832/9000`
 
 ## 5. Functional requirements, reliability and errors
-- **FR1:** Idempotent ingestion of events (by `event_id`) and log batches (by `run_id + stage + first_line`).
-- **FR2:** Reported failures and server-side `UPLOAD_NO_PROGRESS` create an alert case; one case per `run_id + stage + error_code`; recurrence after resolution reopens it.
-- **FR3:** Tickets are created with requesting team, drive/disk ID and free text; the run is linked by `disk_id`.
-- **FR4:** Case queue filtered by type, station, status and owner; case page with timeline, linked run, log viewer per stage, notes.
-- **FR5:** Investigate, assign, add note, resolve (note required); every action recorded with user and time.
-- **FR6:** "Investigate" returns a validated analysis with line citations; it never changes a case or a run.
-- **FR7:** Simulator panel runs every scenario in §3, and can re-send a duplicate event.
+- **FR1:** Idempotent ingestion of events (`event_id`) and log batches (`run_id + stage + first_line`).
+- **FR2:** Reported failures and detected `UPLOAD_NO_PROGRESS` open one alert case per `run_id + stage + error_code`; recurrence reopens it.
+- **FR3:** Tickets carry requesting team, disk ID and free text; linked to the run by `disk_id`.
+- **FR4:** Case queue filtered by type, station, status, owner; case page with timeline, run, per-stage log viewer, notes.
+- **FR5:** Investigate, assign, note, resolve (note required); every action recorded with user and time.
+- **FR6:** "Investigate" returns a validated analysis with line citations; it never changes a case or run.
+- **FR7:** Simulator panel runs every scenario and can re-send a duplicate event.
 
-**Reliability (design patterns):**
-- **Transactional Outbox:** event, run update and outbox row are written in one transaction; the publisher marks a row sent only after SQS accepts it [1].
-- **Idempotent consumer:** SQS Standard may deliver twice or out of order [2]; Cases stores the processed `event_id` with the case change in one transaction, then deletes the message.
-- **Ordering:** an older `seq` is kept in history but never overwrites newer run state.
+**Reliability:**
+- **Transactional Outbox:** event, run update and outbox row in one transaction; marked sent only after SQS accepts [1].
+- **Idempotent consumer:** SQS Standard may duplicate or reorder [2]; Cases stores the `event_id` with the case change in one transaction, then deletes the message.
+- **Ordering:** an older `seq` is kept in history but never overwrites newer state.
 - **Stall timer:** bound to the `last_seq` it was computed on; fires once until progress resumes.
-- **DLQ:** after 5 failed receives a message moves to the DLQ [3].
-- **Timeouts:** Cases → Telemetry 3 s; Cases → Analyzer 30 s; Analyzer → LLM 20 s. A dependency failure is shown as "unavailable", never as empty data.
+- **DLQ** after 5 failed receives [3].
+- **Timeouts:** Cases → Telemetry 3 s · Cases → Analyzer 30 s · Analyzer → LLM 20 s. A failed dependency shows "unavailable", never empty data.
 
-**API errors:** `{"error": {"code", "message", "request_id", "retryable"}}` · 422 invalid input · 404 not found · 409 illegal transition or same ID with different content · 503 dependency unavailable · identical duplicate → 200, no change.
+**Errors:** `{"error": {"code", "message", "request_id", "retryable"}}` · 422 invalid input · 404 not found · 409 illegal transition or same ID with different content · 503 dependency down · identical duplicate → 200, no change.
 
 ## 6. AI: log investigation
-**Step 1 — Extraction (deterministic, no AI).** Analyzer fetches the three stage logs and builds:
-- a fact sheet: files/bytes per sensor from the COPY manifest, checksum per stage, time gaps, whether each log ended with `completed`;
-- excerpts: every WARN/ERROR with ±3 lines, and the last 20 lines of an incomplete log; capped at ~200 numbered lines.
+1. **Extraction (code, no AI):** fact sheet (files/bytes per sensor from the COPY manifest, checksum per stage, time gaps, `completed` yes/no) + excerpts (WARN/ERROR ±3 lines, last 20 lines of an incomplete log), max ~200 numbered lines.
+2. **Retrieval (RAG):** BM25 over 8 synthetic runbooks split into sections; query = ticket text or alert code + excerpt keywords; top 3.
+3. **Generation:** JSON with `summary`, `failed_stage` (VEHICLE/COPY/UPLOAD/PIPELINE/UNKNOWN), `evidence[]{stage,line,quote}`, `ruled_out[]{stage,reason}`, `hypotheses[]`, `missing_evidence[]`, `next_checks[]`, `suggested_owner{team,reason}`, `reply_draft`, `runbook_refs[]`.
+4. **Validation:** every cited line exists and contains its `quote`; every runbook ref was retrieved. Invalid → one retry → rejected.
 
-**Step 2 — Retrieval (RAG).** BM25 over 8 synthetic runbooks split into sections; the query is the ticket text or alert code plus keywords from the excerpts; top 3 sections.
-
-**Step 3 — Generation.** The model receives the problem, fact sheet, excerpts and sections, and returns JSON:
-`summary`, `failed_stage` (VEHICLE / COPY / UPLOAD / PIPELINE / UNKNOWN), `evidence[] {stage, line, quote}`, `ruled_out[] {stage, reason}`, `hypotheses[]`, `missing_evidence[]`, `next_checks[]`, `suggested_owner {team, reason}`, `reply_draft`, `runbook_refs[]`.
-
-**Step 4 — Validation.** The server checks that each cited line exists in that stage's log and that `quote` appears in it, and that each runbook reference was retrieved. Invalid output → one retry → otherwise rejected.
-
-**Guardrails:** no root cause without evidence ("not enough information" is a valid answer); logs are passed as delimited data, never instructions (prompt-injection defense); model failure, invalid JSON or timeout → `AI_UNAVAILABLE`, manual handling continues; every analysis is traced in Langfuse with spans for fetch, extraction, retrieval, generation and validation, plus prompt version, tokens, latency and cost [4].
+**Guardrails:** no root cause without evidence ("not enough information" is valid) · logs passed as delimited data, never instructions · model failure, bad JSON or timeout → `AI_UNAVAILABLE`, manual handling continues · Langfuse trace per analysis with spans fetch/extract/retrieve/generate/validate, prompt version, tokens, latency, cost [4].
 
 ## 7. Data model
 
@@ -126,19 +120,18 @@ No service reads another's database. Workers (stall detector, outbox publisher, 
 | CaseAction | case_id, type, user, note, at | Cases |
 | Analysis | id, case_id, run_id, output, evidence, prompt_version, trace_id, status | Analyzer |
 
-Station 1:N Run 1:N Event/LogLine · Run 1:N Case · Case 1:N CaseAction · Case 1:N Analysis.
+Station 1:N Run 1:N Event/LogLine · Run 1:N Case 1:N CaseAction · Case 1:N Analysis.
 
 ## 8. Non-functional requirements (demo targets)
 
 | Area | Target |
 |---|---|
 | Performance | Case queue p95 < 2 s; investigation p95 < 25 s |
-| Freshness | Alert case visible within 10 s of the failure event |
-| Detection | Stall detected within 70 s of last progress |
+| Freshness / detection | Alert case visible within 10 s of a failure event; stall detected within 70 s |
 | Scale | 3 stations, ~20 runs, up to 20,000 log lines per stage |
-| Security | Demo login for the UI; token for simulator APIs; only Cases is exposed; secrets outside Git; EC2 reaches SQS via an IAM Role |
-| Availability | Single server, no HA; databases persist on EBS across deploys |
-| Observability | Structured logs with `request_id` propagated across all three services |
+| Security | Demo UI login; token for simulator APIs; only Cases exposed; secrets outside Git; EC2 reaches SQS via IAM Role |
+| Availability | Single server, no HA; databases persist on EBS |
+| Observability | Structured logs with `request_id` propagated across services |
 
 ## 9. Cloud architecture
 
@@ -163,23 +156,23 @@ flowchart LR
   GH[GitHub Actions] -->|SSH deploy| EC2
 ```
 
-**CI/CD:** on PR — lint, unit and integration tests for all services. On merge to `main` — build images → SSH to EC2 → `docker compose up -d` → smoke test (health of 3 services + a short healthy scenario).
+**CI/CD:** PR → lint, unit and integration tests. Merge to `main` → build images → SSH to EC2 → `docker compose up -d` → smoke test.
 
 ## 10. Test plan
 
 | Layer | What | Tools |
 |---|---|---|
-| Unit | Case transitions, stall timer with fake clock, duplicates, old `seq`, reopen; log extraction per scenario (expected lines found) | pytest |
-| Integration (CI) | HTTP between all three services; Outbox replay; consumer transaction; timeouts and 503 | pytest, temp SQLite; SQS/LLM/Langfuse mocked |
-| AI (CI) | Output schema; citation validation rejects invented lines/quotes; fallback to `AI_UNAVAILABLE` | pytest + fake model |
-| AI eval (manual) | All 9 scenarios with a real model: correct `failed_stage`, cited line = injected root cause, ruled-out stages correct; plus a log containing an injected instruction | eval script + Langfuse |
+| Unit | Case transitions, stall timer (fake clock), duplicates, old `seq`, reopen; extraction finds each scenario's injected lines | pytest |
+| Integration (CI) | HTTP between services; Outbox replay; consumer transaction; timeouts and 503 | pytest, temp SQLite; SQS/LLM/Langfuse mocked |
+| AI (CI) | Output schema; citation validation rejects invented lines; `AI_UNAVAILABLE` fallback | pytest + fake model |
+| AI eval (manual) | 9 scenarios, real model: correct `failed_stage`, cited line = injected cause, ruled-out stages; plus a log with an injected instruction | eval script + Langfuse |
 | Smoke | After each deploy: 3 health checks + one healthy run | GitHub Actions |
 
 ## 11. Priorities
-**Must:** everything above. Build order: Telemetry + simulator → Cases + UI → Analyzer → deploy.
-**If time allows:** archive logs to S3 via presigned upload; OpenAPI contracts in `contracts/openapi/`; embeddings for retrieval; SNS notification when a case is assigned.
+**Must:** everything above. Build order: skeleton + CI → simulator → Telemetry → Cases + UI → Analyzer → AWS + CD → eval.
+**If time allows:** logs to S3 via presigned upload; OpenAPI contracts in `contracts/openapi/`; embeddings for retrieval; SNS notification on assignment.
 
-Branches and PRs from day one; design changes update this document in the same PR. Implementation: 12.12.2026 · Review: 15.12.2026.
+Implementation: 12.12.2026 · Review: 15.12.2026.
 
 ### Sources
 [1] Transactional outbox — https://docs.aws.amazon.com/prescriptive-guidance/latest/cloud-design-patterns/transactional-outbox.html
