@@ -1,0 +1,18 @@
+# Code shared by all services: error format, request_id, logging.
+# Each service installs it with: pip install ./shared
+
+[project]
+name = "drivetrace-shared"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = ["fastapi>=0.115", "pydantic>=2"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "httpx>=0.27"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["shared"]
