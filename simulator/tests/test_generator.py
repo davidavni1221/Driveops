@@ -103,7 +103,12 @@ def test_failed_stage_ends_with_error_and_stops_the_run():
 def test_stalled_stage_just_stops():
     timeout = "WARN [upload] request timeout ms=30000"
     s = scenario(
-        stages={"UPLOAD": {"outcome": "stalled", "inject": [{"at": 1, "lines": [timeout]}]}}
+        stages={
+            "UPLOAD": {
+                "outcome": "stalled",
+                "inject": [{"at": 1, "seconds_between": 30, "lines": [timeout]}],
+            }
+        }
     )
     run = generate(s, seed=1, lines=500)
     assert run.logs["UPLOAD"][-1].endswith(timeout)
@@ -135,6 +140,7 @@ def test_manifest_override_and_checksum_mismatch():
         {"stages": {"UPLOAD": {"manifest": {"gps": {"files": 1, "bytes": 1}}}}},
         {"stages": {"COPY": {"manifest": {"lidar": {"files": 1, "bytes": 1}}}}},
         {"stages": {"COPY": {"outcom": "failed"}}},  # typo in a key
+        {"stages": {"UPLOAD": {"outcome": "stalled"}}},  # stalled without seconds_between
         {"type": "ticket"},  # ticket without ticket text
     ],
 )

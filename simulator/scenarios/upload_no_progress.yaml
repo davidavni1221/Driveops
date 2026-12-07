@@ -9,6 +9,7 @@ stages:
     outcome: stalled
     inject:
       - at: 1
+        seconds_between: 30
         lines:
           - "WARN [upload] request timeout ms=30000 chunk=5120"
           - "WARN [upload] retrying chunk=5120 attempt=1"

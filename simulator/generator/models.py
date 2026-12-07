@@ -28,6 +28,9 @@ class Strict(BaseModel):
 class Injection(Strict):
     at: float = Field(ge=0, le=1, description="Position in the log, 0 = start, 1 = end")
     lines: list[str] = Field(min_length=1)
+    # Real time between these lines, e.g. 30 for retries after a 30 s timeout.
+    # Without it, lines are 50-400 ms apart.
+    seconds_between: float | None = Field(default=None, gt=0)
 
     @field_validator("lines")
     @classmethod
@@ -60,6 +63,8 @@ class StagePlan(Strict):
     def error_code_only_when_failed(self) -> "StagePlan":
         if (self.outcome == "failed") != (self.error_code is not None):
             raise ValueError("error_code is required for outcome=failed, and only for it")
+        if self.outcome == "stalled" and not any(i.seconds_between for i in self.inject):
+            raise ValueError("a stalled stage needs an injection with seconds_between")
         unknown = set(self.manifest) - set(SENSORS)
         if unknown:
             raise ValueError(f"unknown sensors: {sorted(unknown)}")
