@@ -1,0 +1,80 @@
+# CI: runs on every pull request and on every push to main.
+# A PR may be merged only when all jobs here are green (CLAUDE.md).
+
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      # Pinned, so a new ruff release can't turn CI red without a code change.
+      - run: pip install ruff==0.17.6
+      - run: ruff check .
+      - run: ruff format --check .
+
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      # Keep running the other folders when one fails, to see all failures at once.
+      fail-fast: false
+      matrix:
+        folder: [shared, services/telemetry, services/cases, services/analyzer]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install dependencies
+        run: |
+          pip install "./shared[dev]"
+          if [ -f "${{ matrix.folder }}/requirements.txt" ]; then
+            pip install -r "${{ matrix.folder }}/requirements.txt"
+          fi
+      # Each folder runs alone: every service has its own "app" package.
+      - name: Run tests
+        working-directory: ${{ matrix.folder }}
+        run: pytest -q
+
+  docker:
+    # Build all images and start them together, like on EC2.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build and start
+        # --wait: return only when every healthcheck passes (fails otherwise).
+        run: docker compose up -d --build --wait --wait-timeout 90
+      - name: Cases is reachable from outside
+        run: |
+          curl -fsS -H "X-Request-ID: ci-1" http://localhost:8000/health
+      - name: Cases reaches the other services by name
+        run: |
+          for svc in telemetry analyzer; do
+            docker compose exec -T cases python -c \
+              "import urllib.request; print(urllib.request.urlopen('http://$svc:8000/health', timeout=3).read().decode())"
+          done
+      - name: Only cases has a published port
+        # A published port shows as "0.0.0.0:8000->8000/tcp", an internal one as "8000/tcp".
+        run: |
+          ports() { docker compose ps "$1" --format '{{.Ports}}'; }
+          ports cases | grep -q -- '->' || { echo "cases is not published"; exit 1; }
+          for svc in telemetry analyzer; do
+            if ports "$svc" | grep -q -- '->'; then
+              echo "$svc is exposed outside: $(ports "$svc")"; exit 1
+            fi
+          done
+      - name: Logs
+        if: always()
+        run: docker compose logs
+      - name: Stop
+        if: always()
+        run: docker compose down -v

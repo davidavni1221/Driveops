@@ -1,0 +1,53 @@
+# All services on one machine (spec §9). Run: docker compose up -d --build
+# Only cases is reachable from outside; the others are on the internal network only.
+
+x-service: &service
+  restart: unless-stopped
+  env_file:
+    - path: .env
+      required: false
+  healthcheck:
+    # The slim image has no curl, so use Python to call /health.
+    test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=2)"]
+    interval: 10s
+    timeout: 3s
+    retries: 3
+    start_period: 5s
+
+services:
+  telemetry:
+    <<: *service
+    build:
+      context: .
+      dockerfile: services/telemetry/Dockerfile
+    volumes:
+      - telemetry-data:/data
+
+  analyzer:
+    <<: *service
+    build:
+      context: .
+      dockerfile: services/analyzer/Dockerfile
+    volumes:
+      - analyzer-data:/data
+
+  cases:
+    <<: *service
+    build:
+      context: .
+      dockerfile: services/cases/Dockerfile
+    ports:
+      - "8000:8000"
+    volumes:
+      - cases-data:/data
+    depends_on:
+      telemetry:
+        condition: service_healthy
+      analyzer:
+        condition: service_healthy
+
+# Named volumes keep the SQLite files across restarts and redeploys.
+volumes:
+  telemetry-data:
+  analyzer-data:
+  cases-data:
