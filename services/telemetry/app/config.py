@@ -15,6 +15,11 @@ class Settings:
     # Background workers (detector, later the publisher). Tests turn them off and call
     # the check functions directly with a fake clock.
     run_workers: bool = True
+    # Outbox publisher. No queue URL → the publisher doesn't run and alerts wait in
+    # the outbox table (local runs without AWS).
+    sqs_queue_url: str | None = None
+    aws_region: str | None = None
+    publish_seconds: float = 1
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -22,4 +27,6 @@ class Settings:
             db_path=os.getenv("TELEMETRY_DB_PATH", cls.db_path),
             stall_seconds=float(os.getenv("STALL_SECONDS", cls.stall_seconds)),
             stall_check_seconds=float(os.getenv("STALL_CHECK_SECONDS", cls.stall_check_seconds)),
+            sqs_queue_url=os.getenv("SQS_QUEUE_URL") or None,
+            aws_region=os.getenv("AWS_REGION") or None,
         )
