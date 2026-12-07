@@ -6,7 +6,9 @@ from pydantic import BaseModel
 from shared.errors import (
     ConflictError,
     DependencyUnavailableError,
+    InvalidInputError,
     NotFoundError,
+    UnauthorizedError,
     install_error_handlers,
 )
 
@@ -34,6 +36,14 @@ def make_app() -> FastAPI:
     @app.get("/bug")
     def bug():
         raise RuntimeError("secret internal detail")
+
+    @app.get("/invalid")
+    def invalid():
+        raise InvalidInputError("unknown station S9", code="UNKNOWN_STATION")
+
+    @app.get("/secret")
+    def secret():
+        raise UnauthorizedError("missing token")
 
     @app.post("/items")
     def create(item: Item):
@@ -73,6 +83,14 @@ def test_dependency_down_is_retryable(client):
 def test_validation_error(client):
     error = assert_error(client.post("/items", json={}), 422, "VALIDATION_ERROR", False)
     assert "name" in error["message"]
+
+
+def test_invalid_input_rule(client):
+    assert_error(client.get("/invalid"), 422, "UNKNOWN_STATION", False)
+
+
+def test_unauthorized(client):
+    assert_error(client.get("/secret"), 401, "UNAUTHORIZED", False)
 
 
 def test_unknown_url_uses_same_format(client):

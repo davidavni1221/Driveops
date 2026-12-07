@@ -112,3 +112,76 @@
    איך: "generator/build.py" נכתב מחדש כך שכל שורה בלוג יודעת גם כמה אחוז הושלמו בנקודה שלה, והאירועים נגזרים מאותן שורות. ככה הלוג והאירועים תמיד מסכימים: הזמן של כל אירוע הוא הזמן של שורה בלוג. גם ה־"manifest" מחושב עכשיו מראש, כדי שגודל ה־"bytes_total" יהיה ידוע מההתחלה.
    שינוי ב־"generator/models.py": שדה חדש "seconds_between" בהזרקה, כמה שניות עוברות בין השורות המוזרקות. שלב "stalled" חייב אותו. ב־"upload_no_progress.yaml" הוא "30", כי "timeout" של "30000ms" לא יכול לקרות כל חצי שנייה.
    למה: "Telemetry" בשלב "3" יקלוט את האירועים האלה. ב־"upload_no_progress" עוברות יותר מ־"60" שניות בלי התקדמות, בזמן שהתחנה עדיין מדווחת, וזה בדיוק מה שה־"stall detector" צריך לזהות. זה גם ההבדל שה־"spec" מבקש להראות בין "היעד לא עונה" לבין "התחנה הפסיקה לדווח".
+
+
+=== "07.12.2026" — שלב "3": "Telemetry" ===
+
+19. פתחתי את הענף "feat/telemetry". צעד "1" מתוך "6": מסד נתונים וריצות.
+   - "services/telemetry/app/schema.sql": כל הטבלאות של "Telemetry" ("stations", "runs", "events", "log_lines", "outbox"), גם אלה שישמשו רק בצעדים הבאים.
+   - "app/db.py": גישה ל־"SQLite" עם "sqlite3" המובנה ו־"SQL" רגיל. חיבור לכל בקשה, ו־"with conn:" כטרנזקציה (או שהכול נשמר, או כלום). מצב "WAL" כדי שקריאות לא יחסמו כתיבה.
+   - "app/config.py": הגדרות ממשתני סביבה ("TELEMETRY_DB_PATH").
+   - "app/models.py": גופי הבקשה והתשובה ("RunCreate", "Run"). מזהים מוגבלים לאותיות, ספרות ו־". _ -".
+   - "app/api.py": "POST /runs" (יצירה "idempotent": אותה ריצה שוב = "200", אותו מזהה עם פרטים אחרים = "409", תחנה לא מוכרת = "422"), "GET /runs?disk_id=", "GET /runs/{id}" ("404" אם אין).
+   - "app/main.py": עכשיו "create_app(settings)", כדי שכל בדיקה תקבל מסד נתונים ריק משלה.
+   - "shared/errors.py": מחלקה חדשה "InvalidInputError" ("422") לקלט תקין במבנה שעובר על חוק.
+   - "docker-compose.yml" ו־".env.example": מסד הנתונים ב־"/data/telemetry.db", כלומר ב־"volume".
+   - בדיקות: "tests/test_runs.py" ("9") ו־"tests/conftest.py". סה"כ "12" ב־"telemetry", "19" ב־"shared".
+   למה: כל השטחים נשענים על הריצה. הטבלאות נוצרו כולן עכשיו כי אין לנו כלי "migrations", ושינוי טבלה שכבר יש בה נתונים מסובך יותר. ב־"Docker" השירות רץ כמשתמש רגיל, ולכן מסד הנתונים חייב לשבת ב־"/data", שם יש לו הרשאת כתיבה, והנתונים נשמרים גם אחרי "restart".
+
+20. צעד "2" מתוך "6": אירועים. פתחתי "Draft PR" ("PR #5") כדי שה־"CI" יבדוק כל צעד.
+   - "app/events.py" (חדש): הפונקציה "ingest_event". לכל אירוע, בטרנזקציה אחת: שומרת את האירוע, מעדכנת את הריצה, ואם הסטטוס "FAILED" כותבת שורת התראה ל־"outbox".
+     · "Idempotency": אותו "event_id" עם אותו תוכן = "200" ושום דבר לא משתנה. אותו "event_id" עם תוכן אחר = "409".
+     · סדר: אירוע עם "seq" ישן נשמר בהיסטוריה, אבל לא משנה את מצב הריצה.
+     · "last_progress_at" מתעדכן רק כש־"bytes_done" גדל או כששלב חדש מתחיל. "last_report_at" מתעדכן על כל אירוע. ה־"stall detector" (צעד "4") ישווה ביניהם.
+     · "PIPELINE" שהסתיים = הריצה "READY". "FAILED" = הריצה "FAILED".
+   - "app/db.py": "write_transaction", טרנזקציה עם "BEGIN IMMEDIATE" שלוקחת את מנעול הכתיבה לפני הקריאה. "POST /runs" עובר גם הוא להשתמש בה.
+   - "app/models.py": "EventIn" (כולל בדיקות: "error_code" רק עם "FAILED", "bytes_done" לא גדול מ־"bytes_total", "ts" חייב אזור זמן) ו־"EventResult".
+   - "app/main.py": "create_app" מקבל גם שעון ("clock"), כדי שבבדיקות אפשר יהיה לקבוע את הזמן.
+   - "tests/conftest.py": "FakeClock" ("שעון מזויף") ו־"sql" לבדיקה ישירה של מה שנשמר במסד. "tests/test_events.py": "22" בדיקות. סה"כ "34" ב־"telemetry".
+   למה: זה לב ה־"Telemetry". הטרנזקציה האחת היא תבנית ה־"Transactional Outbox": התראה לא יכולה ללכת לאיבוד בין "נשמר" ל־"נשלח", ולא יכולה להישלח על אירוע שלא נשמר. בדיקה אחת מוכיחה את זה: כשכתיבת ההתראה נכשלת, גם האירוע ועדכון הריצה מתבטלים. "BEGIN IMMEDIATE" מונע מצב שבו שתי בקשות קוראות "last_seq" ישן באותו זמן, והאיטית מביניהן דורסת מצב חדש.
+
+21. צעד "3" מתוך "6": לוגים ו־"context".
+   - "app/logs.py" (חדש):
+     · "ingest_logs": קליטת מנה של עד "1,000" שורות ("POST /runs/{id}/logs"). כל שורה נבדקת מול הפורמט, ושורה אחת שבורה דוחה את כל המנה. מנה שחוזרת (אותן שורות, אותו טקסט) לא נשמרת פעמיים, ומנה חופפת מוסיפה רק את השורות החדשות. אותו מספר שורה עם טקסט אחר = "409", ו"חור" במספור = "422".
+     · "read_logs": "GET /runs/{id}/logs?stage=&from=&to=" מחזיר שורות ממוספרות, עד "2,000" בבקשה (ברירת מחדל "500").
+     · "run_context": "GET /runs/{id}/context" מחזיר את הריצה, את האירועים לפי "seq", וכמה שורות יש בכל שלב.
+   - "app/models.py": "LogBatch", "LogPage", "RunContext" ועוד.
+   - "tests/test_logs.py": "18" בדיקות, כולל לוג מלא של "3,000" שורות בשלוש מנות וקריאה של שורות "1500"-"1510". סה"כ "52" ב־"telemetry".
+   למה: מספר השורה הוא הזהות של שורה. ה־"AI" יצטט "UPLOAD שורה 1828", והמפעיל יקפוץ אליה בצפייה בלוג. לכן אסור שמספר שורה ישתנה או ש"יהיה חור". לוג נשלח במנות, כי "3,000" שורות בבקשה אחת זו בקשה גדולה, ומנה שנכשלה אפשר פשוט לשלוח שוב.
+   טעות בדרך: בבדיקה של מנה חופפת ציפיתי ל־"3" שורות חדשות במקום "2". הקוד היה נכון, הבדיקה לא.
+
+22. צעד "4" מתוך "6": ה־"stall detector".
+   - "app/detector.py" (חדש):
+     · "check_stalls(conn, now, stall_seconds)": מוצא ריצות ב־"UPLOAD" פעיל שה־"bytes_done" שלהן לא גדל יותר מ־"60" שניות (לפי זמן השרת), וכותב התראה "UPLOAD_NO_PROGRESS" ל־"outbox", באותה טרנזקציה. בהתראה יש גם "last_progress_at" וגם "last_report_at", וההודעה אומרת למשל: "no upload progress for 90 s; last report 0 s ago".
+     · "detector_loop": "worker" שרץ ברקע כל "5" שניות. שגיאה נרשמת ללוג ולא מפילה אותו.
+   - "app/schema.sql": עמודה חדשה "last_progress_seq" (ה־"seq" שבו ההתקדמות גדלה לאחרונה). העמודה "stall_alerted_seq" הוחלפה ב־"stall_alert_progress_seq".
+   - "app/events.py": מעדכן את "last_progress_seq". ל־"add_alert" נוסף שדה "details".
+   - "app/config.py": "stall_seconds", "stall_check_seconds" ו־"run_workers" (בבדיקות ה־"workers" כבויים).
+   - "app/main.py": מפעיל את ה־"worker" בעלייה ועוצר אותו בכיבוי.
+   - ".env.example": "STALL_SECONDS", "STALL_CHECK_SECONDS".
+   - "tests/test_detector.py": "12" בדיקות עם השעון המזויף. סה"כ "64" ב־"telemetry".
+   למה: אף אחד לא מדווח על "stall", אז השרת חייב לזהות אותו בעצמו. "now" הוא פרמטר כדי שבבדיקה אפשר יהיה "לקפוץ" "61" שניות בלי לחכות.
+   שינוי תכנון: בהתחלה תכננתי לסמן "כבר התרענו" לפי "last_seq". אבל ב־"upload_no_progress" התחנה ממשיכה לדווח, וכל דיווח מעלה את "last_seq", אז ההתראה הייתה יוצאת שוב בכל דיווח. עכשיו הסימון הוא לפי "last_progress_seq": התראה אחת לכל עצירה, ועוד אחת רק אם ההתקדמות חזרה ונעצרה שוב. ה־"message_id" עדיין כולל את "last_seq" שבו זוהתה העצירה, כמו שה־"spec" דורש.
+   בדיקת "mutation": מחקתי זמנית את השורה שמסמנת "כבר התרענו", הבדיקה "test_alerts_once_per_stall" נכשלה, והחזרתי.
+
+23. צעד "5" מתוך "6": ה־"outbox publisher".
+   - "app/publisher.py" (חדש):
+     · "publish_pending": קורא עד "10" שורות ממתינות מטבלת "outbox" (הישנה קודם), שולח כל אחת, ומסמן "published_at" רק אחרי שהשליחה הצליחה. אם שליחה נכשלה: "attempts" עולה, "last_error" נשמר, והסיבוב נעצר כדי לשמור על הסדר. בסיבוב הבא מתחילים שוב מהשורה שנכשלה.
+     · "SqsQueue": שליחה אמיתית ל־"SQS" עם "boto3", עם "timeouts" קצרים ("3" שניות). אין מפתחות "AWS" בקוד: ב־"EC2" ההרשאות מגיעות מה־"IAM Role".
+     · "publisher_loop": "worker" שרץ ברקע כל שנייה.
+   - "app/config.py" ו־".env.example": "SQS_QUEUE_URL", "AWS_REGION". בלי "SQS_QUEUE_URL" ה־"publisher" לא רץ, וההתראות מחכות בטבלה.
+   - "app/main.py": "create_app" מקבל גם "queue", כדי שבבדיקות אפשר יהיה להעביר תור מזויף.
+   - "requirements.txt": "boto3".
+   - "tests/test_publisher.py": "9" בדיקות. "FakeQueue" שאפשר "להפיל", ו־"Stubber" של "botocore" שבודק את הבקשה המדויקת ל־"SQS" בלי לפנות לרשת. סה"כ "73" ב־"telemetry".
+   למה: זה החצי השני של ה־"Transactional Outbox". ההתראה כבר נשמרה בבטחה בטבלה (צעד "2"), ועכשיו היא יוצאת ל־"SQS". המשלוח הוא "at-least-once": אם השירות קורס בין "נשלח" ל־"סומן", ההודעה תישלח שוב. לכן ל־"Cases" יש "message_id" לזיהוי כפילויות. אסור לשלוח מתוך טרנזקציה פתוחה, כי אז המנעול של מסד הנתונים מוחזק כל זמן ההמתנה לרשת.
+   בדיקת "mutation": החלפתי את "break" ב־"continue", הבדיקה שבודקת סדר נכשלה, והחזרתי.
+
+24. צעד "6" מתוך "6": "token" לתחנות, וסגירת שלב "3".
+   - "app/api.py": "require_station" על שלוש בקשות ה־"POST" (ריצות, אירועים, לוגים). צריך לשלוח "Authorization: Bearer <STATION_TOKEN>". בלי "token" או עם "token" שגוי מקבלים "401". ההשוואה נעשית עם "hmac.compare_digest", שלוקח אותו זמן לכל "token" שגוי, כך שאי אפשר לנחש אותו לפי זמן התגובה. קריאות "GET" נשארות פתוחות, כי רק שירותים פנימיים מגיעים ל־"Telemetry".
+   - אם "STATION_TOKEN" לא מוגדר בשרת, כל "POST" נדחה עם "503" "AUTH_NOT_CONFIGURED" ("secure by default": טעות בהגדרות לא פותחת את השירות לכולם).
+   - "shared/errors.py": מחלקה חדשה "UnauthorizedError" ("401").
+   - "app/config.py", ".env.example": "STATION_TOKEN".
+   - "tests/conftest.py": ה־"client" בבדיקות שולח "token" בכל בקשה. "tests/test_auth.py": "16" בדיקות (בלי "token", "token" שגוי, בלי "Bearer", הבדיקה קורית לפני בדיקת הגוף, "GET" פתוח, ושרת בלי "token"). סה"כ "89" ב־"telemetry", "20" ב־"shared".
+   - ".github/workflows/ci.yml": עבודת "docker" יוצרת ".env" עם "token" זמני, ובודקת מתוך הקונטיינר של "cases" ש־"Telemetry" מחזיר "401" בלי "token" או עם "token" שגוי, ו־"201" עם ה־"token" הנכון.
+   - "docs/spec.md": נוסף "401" לרשימת השגיאות בסעיף "5" (חוק: שינוי בתכנון מעדכן את ה־"spec" באותו "PR").
+   למה: ה־"spec" (סעיף "8") דורש "token" ל־"API" של התחנות. בלי זה, כל מי שמגיע לשירות יכול לשלוח אירועים ולוגים מזויפים ולפתוח תקלות.
