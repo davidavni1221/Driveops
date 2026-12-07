@@ -30,6 +30,13 @@ class AppError(Exception):
             self.code = code
 
 
+class InvalidInputError(AppError):
+    """Well-formed input that breaks a rule, e.g. an unknown station."""
+
+    status_code = 422
+    code = "INVALID_INPUT"
+
+
 class NotFoundError(AppError):
     status_code = 404
     code = "NOT_FOUND"
