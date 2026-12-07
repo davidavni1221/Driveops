@@ -37,6 +37,13 @@ class InvalidInputError(AppError):
     code = "INVALID_INPUT"
 
 
+class UnauthorizedError(AppError):
+    """Missing or wrong credentials."""
+
+    status_code = 401
+    code = "UNAUTHORIZED"
+
+
 class NotFoundError(AppError):
     status_code = 404
     code = "NOT_FOUND"

@@ -175,3 +175,13 @@
    - "tests/test_publisher.py": "9" בדיקות. "FakeQueue" שאפשר "להפיל", ו־"Stubber" של "botocore" שבודק את הבקשה המדויקת ל־"SQS" בלי לפנות לרשת. סה"כ "73" ב־"telemetry".
    למה: זה החצי השני של ה־"Transactional Outbox". ההתראה כבר נשמרה בבטחה בטבלה (צעד "2"), ועכשיו היא יוצאת ל־"SQS". המשלוח הוא "at-least-once": אם השירות קורס בין "נשלח" ל־"סומן", ההודעה תישלח שוב. לכן ל־"Cases" יש "message_id" לזיהוי כפילויות. אסור לשלוח מתוך טרנזקציה פתוחה, כי אז המנעול של מסד הנתונים מוחזק כל זמן ההמתנה לרשת.
    בדיקת "mutation": החלפתי את "break" ב־"continue", הבדיקה שבודקת סדר נכשלה, והחזרתי.
+
+24. צעד "6" מתוך "6": "token" לתחנות, וסגירת שלב "3".
+   - "app/api.py": "require_station" על שלוש בקשות ה־"POST" (ריצות, אירועים, לוגים). צריך לשלוח "Authorization: Bearer <STATION_TOKEN>". בלי "token" או עם "token" שגוי מקבלים "401". ההשוואה נעשית עם "hmac.compare_digest", שלוקח אותו זמן לכל "token" שגוי, כך שאי אפשר לנחש אותו לפי זמן התגובה. קריאות "GET" נשארות פתוחות, כי רק שירותים פנימיים מגיעים ל־"Telemetry".
+   - אם "STATION_TOKEN" לא מוגדר בשרת, כל "POST" נדחה עם "503" "AUTH_NOT_CONFIGURED" ("secure by default": טעות בהגדרות לא פותחת את השירות לכולם).
+   - "shared/errors.py": מחלקה חדשה "UnauthorizedError" ("401").
+   - "app/config.py", ".env.example": "STATION_TOKEN".
+   - "tests/conftest.py": ה־"client" בבדיקות שולח "token" בכל בקשה. "tests/test_auth.py": "16" בדיקות (בלי "token", "token" שגוי, בלי "Bearer", הבדיקה קורית לפני בדיקת הגוף, "GET" פתוח, ושרת בלי "token"). סה"כ "89" ב־"telemetry", "20" ב־"shared".
+   - ".github/workflows/ci.yml": עבודת "docker" יוצרת ".env" עם "token" זמני, ובודקת מתוך הקונטיינר של "cases" ש־"Telemetry" מחזיר "401" בלי "token" או עם "token" שגוי, ו־"201" עם ה־"token" הנכון.
+   - "docs/spec.md": נוסף "401" לרשימת השגיאות בסעיף "5" (חוק: שינוי בתכנון מעדכן את ה־"spec" באותו "PR").
+   למה: ה־"spec" (סעיף "8") דורש "token" ל־"API" של התחנות. בלי זה, כל מי שמגיע לשירות יכול לשלוח אירועים ולוגים מזויפים ולפתוח תקלות.

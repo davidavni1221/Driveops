@@ -173,8 +173,9 @@ def test_threshold_is_configurable(station, clock, check):
 
 def test_background_loop_finds_the_stall(tmp_path, clock):
     """End to end: the worker started by the app writes the alert by itself."""
-    settings = Settings(db_path=str(tmp_path / "t.db"), stall_check_seconds=0.05, run_workers=True)
-    with TestClient(create_app(settings, clock=clock)) as client:
+    settings = Settings(db_path=str(tmp_path / "t.db"), stall_check_seconds=0.05, station_token="t")
+    auth = {"Authorization": "Bearer t"}
+    with TestClient(create_app(settings, clock=clock), headers=auth) as client:
         client.post("/runs", json={"run_id": "run-1", "station_id": "S2", "disk_id": "D-1"})
         Station(client).send(done=100)
         clock.advance(61)

@@ -69,8 +69,9 @@ def test_data_survives_a_restart(tmp_path):
     from app.config import Settings
     from app.main import create_app
 
-    settings = Settings(db_path=str(tmp_path / "t.db"))
-    with TestClient(create_app(settings)) as c:
+    settings = Settings(db_path=str(tmp_path / "t.db"), run_workers=False, station_token="t")
+    auth = {"Authorization": "Bearer t"}
+    with TestClient(create_app(settings), headers=auth) as c:
         create(c)
-    with TestClient(create_app(settings)) as c:
+    with TestClient(create_app(settings), headers=auth) as c:
         assert c.get("/runs/run-1").status_code == 200

@@ -20,6 +20,9 @@ class Settings:
     sqs_queue_url: str | None = None
     aws_region: str | None = None
     publish_seconds: float = 1
+    # Stations (the simulator) must send "Authorization: Bearer <token>" on every POST.
+    # Not set → every POST is refused (503): a forgotten setting must not mean "open".
+    station_token: str | None = None
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -29,4 +32,5 @@ class Settings:
             stall_check_seconds=float(os.getenv("STALL_CHECK_SECONDS", cls.stall_check_seconds)),
             sqs_queue_url=os.getenv("SQS_QUEUE_URL") or None,
             aws_region=os.getenv("AWS_REGION") or None,
+            station_token=os.getenv("STATION_TOKEN") or None,
         )

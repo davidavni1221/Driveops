@@ -50,6 +50,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
+      - name: Create .env
+        # A throwaway value for CI only; the real token lives in .env on EC2.
+        run: echo "STATION_TOKEN=ci-token" > .env
       - name: Build and start
         # --wait: return only when every healthcheck passes (fails otherwise).
         run: docker compose up -d --build --wait --wait-timeout 90
@@ -72,6 +75,29 @@ jobs:
               echo "$svc is exposed outside: $(ports "$svc")"; exit 1
             fi
           done
+      - name: Telemetry accepts station writes only with the token
+        run: |
+          docker compose exec -T cases python - <<'EOF'
+          import json, urllib.error, urllib.request
+
+          def post(token):
+              body = json.dumps({"run_id": "ci-run", "station_id": "S1", "disk_id": "D-1"})
+              headers = {"Content-Type": "application/json"}
+              if token:
+                  headers["Authorization"] = f"Bearer {token}"
+              request = urllib.request.Request(
+                  "http://telemetry:8000/runs", body.encode(), headers, method="POST"
+              )
+              try:
+                  return urllib.request.urlopen(request, timeout=3).status
+              except urllib.error.HTTPError as error:
+                  return error.code
+
+          assert post(None) == 401, "no token must be refused"
+          assert post("wrong") == 401, "wrong token must be refused"
+          assert post("ci-token") == 201, "right token must be accepted"
+          print("token check ok")
+          EOF
       - name: Logs
         if: always()
         run: docker compose logs

@@ -1,5 +1,6 @@
 """Telemetry REST endpoints (spec §4)."""
 
+import hmac
 import sqlite3
 from collections.abc import Iterator
 from typing import Annotated
@@ -22,7 +23,13 @@ from app.models import (
     RunCreate,
     Stage,
 )
-from shared.errors import ConflictError, InvalidInputError, NotFoundError
+from shared.errors import (
+    AppError,
+    ConflictError,
+    InvalidInputError,
+    NotFoundError,
+    UnauthorizedError,
+)
 
 router = APIRouter()
 
@@ -35,6 +42,24 @@ def get_clock(request: Request) -> db.Clock:
     return request.app.state.clock
 
 
+class AuthNotConfiguredError(AppError):
+    status_code = 503
+    code = "AUTH_NOT_CONFIGURED"
+    retryable = False  # retrying won't help until someone sets STATION_TOKEN
+
+
+def require_station(request: Request) -> None:
+    """Station API protection (spec §8): "Authorization: Bearer <STATION_TOKEN>"."""
+    expected = request.app.state.settings.station_token
+    if not expected:
+        raise AuthNotConfiguredError("STATION_TOKEN is not configured on the server")
+    scheme, _, token = request.headers.get("Authorization", "").partition(" ")
+    # compare_digest takes the same time for any wrong token, so timing reveals nothing.
+    if scheme.lower() != "bearer" or not hmac.compare_digest(token.encode(), expected.encode()):
+        raise UnauthorizedError("missing or wrong station token")
+
+
+StationOnly = [Depends(require_station)]
 Conn = Annotated[sqlite3.Connection, Depends(get_conn)]
 Clock = Annotated[db.Clock, Depends(get_clock)]
 
@@ -46,7 +71,7 @@ def _load_run(conn: sqlite3.Connection, run_id: str) -> Run:
     return Run.model_validate(dict(row))
 
 
-@router.post("/runs", status_code=201)
+@router.post("/runs", status_code=201, dependencies=StationOnly)
 def create_run(body: RunCreate, conn: Conn, clock: Clock, response: Response) -> Run:
     """Idempotent: the same run sent again → 200 with the existing run."""
     with db.write_transaction(conn):
@@ -89,7 +114,7 @@ def get_run(run_id: str, conn: Conn) -> Run:
     return _load_run(conn, run_id)
 
 
-@router.post("/runs/{run_id}/events", status_code=201)
+@router.post("/runs/{run_id}/events", status_code=201, dependencies=StationOnly)
 def post_event(
     run_id: str, body: EventIn, conn: Conn, clock: Clock, response: Response
 ) -> EventResult:
@@ -100,7 +125,7 @@ def post_event(
     return result
 
 
-@router.post("/runs/{run_id}/logs", status_code=201)
+@router.post("/runs/{run_id}/logs", status_code=201, dependencies=StationOnly)
 def post_logs(run_id: str, body: LogBatch, conn: Conn, response: Response) -> LogBatchResult:
     """201 = new lines stored · 200 = the whole batch was already stored (a retry)."""
     result = ingest_logs(conn, run_id, body)

@@ -7,6 +7,8 @@ from fastapi.testclient import TestClient
 from app.config import Settings
 from app.main import create_app
 
+TOKEN = "test-token"
+
 
 class FakeClock:
     """Server time that moves only when a test says so."""
@@ -29,10 +31,13 @@ def clock():
 @pytest.fixture
 def client(tmp_path, clock):
     """A fresh app with its own empty database and a fake clock for every test."""
-    settings = Settings(db_path=str(tmp_path / "telemetry.db"), run_workers=False)
+    settings = Settings(
+        db_path=str(tmp_path / "telemetry.db"), run_workers=False, station_token=TOKEN
+    )
     app = create_app(settings, clock=clock)
     # "with" runs the startup code (lifespan), which creates the tables.
-    with TestClient(app) as test_client:
+    # Every request carries the station token; test_auth.py checks what happens without it.
+    with TestClient(app, headers={"Authorization": f"Bearer {TOKEN}"}) as test_client:
         yield test_client
 
 
