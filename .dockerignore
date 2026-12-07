@@ -1,0 +1,11 @@
+# Keep images small and free of secrets and local junk.
+.git
+.github
+.venv
+.env
+docs
+**/__pycache__
+**/.pytest_cache
+**/tests
+*.db
+*.sqlite3

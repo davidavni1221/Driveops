@@ -44,3 +44,34 @@ jobs:
       - name: Run tests
         working-directory: ${{ matrix.folder }}
         run: pytest -q
+
+  docker:
+    # Build all images and start them together, like on EC2.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build and start
+        # --wait: return only when every healthcheck passes (fails otherwise).
+        run: docker compose up -d --build --wait --wait-timeout 90
+      - name: Cases is reachable from outside
+        run: |
+          curl -fsS -H "X-Request-ID: ci-1" http://localhost:8000/health
+      - name: Cases reaches the other services by name
+        run: |
+          for svc in telemetry analyzer; do
+            docker compose exec -T cases python -c \
+              "import urllib.request; print(urllib.request.urlopen('http://$svc:8000/health', timeout=3).read().decode())"
+          done
+      - name: Only cases has a published port
+        run: |
+          for svc in telemetry analyzer; do
+            if docker compose port "$svc" 8000 2>/dev/null | grep -q .; then
+              echo "$svc is exposed outside"; exit 1
+            fi
+          done
+      - name: Logs
+        if: always()
+        run: docker compose logs
+      - name: Stop
+        if: always()
+        run: docker compose down -v
