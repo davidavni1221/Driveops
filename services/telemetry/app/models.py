@@ -7,6 +7,7 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validato
 # Plain IDs only: safe in URLs, logs and SQL parameters.
 Id = Annotated[str, Field(pattern=r"^[A-Za-z0-9._-]{1,100}$")]
 Stage = Literal["COPY", "UPLOAD", "PIPELINE"]
+STAGES: tuple[Stage, ...] = ("COPY", "UPLOAD", "PIPELINE")
 
 
 class RunCreate(BaseModel):
@@ -72,3 +73,72 @@ class EventResult(BaseModel):
     duplicate: bool  # this exact event was already stored
     applied: bool  # the event changed the run's current state
     run: Run
+
+
+# --- logs --------------------------------------------------------------------
+
+MAX_BATCH = 1000  # lines per POST; the simulator sends a 3,000-line log in 3 batches
+MAX_PAGE = 2000  # lines per GET
+
+
+class LogBatch(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    stage: Stage
+    first_line: int = Field(ge=1, description="Line number of lines[0], 1-based")
+    lines: list[Annotated[str, Field(max_length=4000)]] = Field(min_length=1, max_length=MAX_BATCH)
+
+
+class LogBatchResult(BaseModel):
+    stage: Stage
+    first_line: int
+    received: int
+    stored: int  # new lines; 0 means the whole batch was already there
+    duplicate: bool
+    total_lines: int  # lines of this stage stored so far
+
+
+class LogLine(BaseModel):
+    line_no: int
+    ts: str
+    level: str
+    component: str
+    text: str  # the full original line
+
+
+class LogPage(BaseModel):
+    run_id: str
+    stage: Stage
+    total_lines: int
+    from_line: int
+    to_line: int  # last line actually returned (0 if none)
+    lines: list[LogLine]
+
+
+# --- context -----------------------------------------------------------------
+
+
+class StoredEvent(BaseModel):
+    event_id: str
+    seq: int
+    stage: Stage
+    status: str
+    bytes_done: int
+    bytes_total: int
+    error_code: str | None
+    message: str
+    ts: str  # station time
+    received_at: str  # server time
+
+
+class StageLogInfo(BaseModel):
+    total_lines: int
+    last_ts: str | None
+
+
+class RunContext(BaseModel):
+    """Everything about one run except the log lines themselves (those are paged)."""
+
+    run: Run
+    events: list[StoredEvent]  # ordered by seq
+    logs: dict[Stage, StageLogInfo]

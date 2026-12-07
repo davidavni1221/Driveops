@@ -8,7 +8,20 @@ from fastapi import APIRouter, Depends, Query, Request, Response
 
 from app import db
 from app.events import ingest_event
-from app.models import EventIn, EventResult, Id, Run, RunCreate
+from app.logs import ingest_logs, read_logs, run_context
+from app.models import (
+    MAX_PAGE,
+    EventIn,
+    EventResult,
+    Id,
+    LogBatch,
+    LogBatchResult,
+    LogPage,
+    Run,
+    RunContext,
+    RunCreate,
+    Stage,
+)
 from shared.errors import ConflictError, InvalidInputError, NotFoundError
 
 router = APIRouter()
@@ -85,3 +98,35 @@ def post_event(
     if result.duplicate:
         response.status_code = 200
     return result
+
+
+@router.post("/runs/{run_id}/logs", status_code=201)
+def post_logs(run_id: str, body: LogBatch, conn: Conn, response: Response) -> LogBatchResult:
+    """201 = new lines stored · 200 = the whole batch was already stored (a retry)."""
+    result = ingest_logs(conn, run_id, body)
+    if result.duplicate:
+        response.status_code = 200
+    return result
+
+
+@router.get("/runs/{run_id}/logs")
+def get_logs(
+    run_id: str,
+    stage: Stage,
+    conn: Conn,
+    from_line: Annotated[int, Query(alias="from", ge=1)] = 1,
+    to_line: Annotated[int | None, Query(alias="to", ge=1)] = None,
+) -> LogPage:
+    """Numbered lines from..to (inclusive) of one stage, at most 2,000 per request."""
+    to_line = to_line if to_line is not None else from_line + 499
+    if to_line < from_line:
+        raise InvalidInputError("'to' is before 'from'", code="INVALID_RANGE")
+    if to_line - from_line + 1 > MAX_PAGE:
+        raise InvalidInputError(f"at most {MAX_PAGE} lines per request", code="RANGE_TOO_LARGE")
+    return read_logs(conn, run_id, stage, from_line, to_line)
+
+
+@router.get("/runs/{run_id}/context")
+def get_context(run_id: str, conn: Conn) -> RunContext:
+    """The run, its events and how many log lines each stage has."""
+    return run_context(conn, run_id)
