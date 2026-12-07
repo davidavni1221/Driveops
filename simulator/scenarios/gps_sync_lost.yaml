@@ -1,0 +1,21 @@
+name: gps_sync_lost
+type: eval
+description: The vehicle lost GPS time sync; the pipeline drops segments with bad timestamps. Eval only.
+disk_id: D-7202
+stages:
+  COPY:
+    inject:
+      - at: 0.3
+        lines:
+          - "WARN [copy] recorder: gps time sync lost offset_ms=1840"
+  PIPELINE:
+    inject:
+      - at: 0.4
+        lines:
+          - "WARN [pipeline] timestamp drift sensor=gps drift_ms=1840 segments_dropped=12"
+expected:
+  failed_stage: VEHICLE
+  evidence:
+    - "gps time sync lost"
+    - "timestamp drift sensor=gps"
+  ruled_out: [UPLOAD]

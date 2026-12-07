@@ -1,0 +1,21 @@
+name: no_space_on_station
+type: eval
+description: The station's staging disk fills up and the copy fails. Eval only.
+disk_id: D-7101
+stages:
+  COPY:
+    outcome: failed
+    error_code: COPY_WRITE_FAILED
+    inject:
+      - at: 0.85
+        lines:
+          - "WARN [copy] staging disk usage high used_pct=95"
+      - at: 1
+        lines:
+          - "WARN [copy] staging disk usage high used_pct=99"
+          - "ERROR [copy] write failed errno=ENOSPC path=/staging"
+expected:
+  failed_stage: COPY
+  evidence:
+    - "errno=ENOSPC"
+    - "staging disk usage high"
