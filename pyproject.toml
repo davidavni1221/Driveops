@@ -10,4 +10,4 @@ select = ["E", "F", "I", "B", "UP"]
 
 [tool.ruff.lint.isort]
 # Our own packages, so imports are grouped apart from third-party ones.
-known-first-party = ["shared"]
+known-first-party = ["shared", "app"]

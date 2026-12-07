@@ -17,7 +17,12 @@ from typing import TextIO
 from shared.request_id import current_request_id
 
 # Attributes every LogRecord has. Anything else came from extra={...}.
-_STANDARD = set(vars(logging.LogRecord("", 0, "", 0, "", None, None))) | {"message", "asctime"}
+# color_message: uvicorn's copy of the message with terminal colors; noise in JSON.
+_STANDARD = set(vars(logging.LogRecord("", 0, "", 0, "", None, None))) | {
+    "message",
+    "asctime",
+    "color_message",
+}
 
 
 class JsonFormatter(logging.Formatter):

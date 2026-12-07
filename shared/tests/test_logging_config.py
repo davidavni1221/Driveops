@@ -41,6 +41,12 @@ def test_extra_fields_are_included(stream):
     assert entry["seq"] == 17
 
 
+def test_uvicorn_color_message_is_dropped(stream):
+    logger.info("started", extra={"color_message": "\x1b[36mstarted\x1b[0m"})
+    [entry] = lines(stream)
+    assert "color_message" not in entry
+
+
 def test_exception_is_included(stream):
     try:
         raise ValueError("bad value")
