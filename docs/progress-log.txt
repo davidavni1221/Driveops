@@ -149,3 +149,17 @@
    - "tests/test_logs.py": "18" בדיקות, כולל לוג מלא של "3,000" שורות בשלוש מנות וקריאה של שורות "1500"-"1510". סה"כ "52" ב־"telemetry".
    למה: מספר השורה הוא הזהות של שורה. ה־"AI" יצטט "UPLOAD שורה 1828", והמפעיל יקפוץ אליה בצפייה בלוג. לכן אסור שמספר שורה ישתנה או ש"יהיה חור". לוג נשלח במנות, כי "3,000" שורות בבקשה אחת זו בקשה גדולה, ומנה שנכשלה אפשר פשוט לשלוח שוב.
    טעות בדרך: בבדיקה של מנה חופפת ציפיתי ל־"3" שורות חדשות במקום "2". הקוד היה נכון, הבדיקה לא.
+
+22. צעד "4" מתוך "6": ה־"stall detector".
+   - "app/detector.py" (חדש):
+     · "check_stalls(conn, now, stall_seconds)": מוצא ריצות ב־"UPLOAD" פעיל שה־"bytes_done" שלהן לא גדל יותר מ־"60" שניות (לפי זמן השרת), וכותב התראה "UPLOAD_NO_PROGRESS" ל־"outbox", באותה טרנזקציה. בהתראה יש גם "last_progress_at" וגם "last_report_at", וההודעה אומרת למשל: "no upload progress for 90 s; last report 0 s ago".
+     · "detector_loop": "worker" שרץ ברקע כל "5" שניות. שגיאה נרשמת ללוג ולא מפילה אותו.
+   - "app/schema.sql": עמודה חדשה "last_progress_seq" (ה־"seq" שבו ההתקדמות גדלה לאחרונה). העמודה "stall_alerted_seq" הוחלפה ב־"stall_alert_progress_seq".
+   - "app/events.py": מעדכן את "last_progress_seq". ל־"add_alert" נוסף שדה "details".
+   - "app/config.py": "stall_seconds", "stall_check_seconds" ו־"run_workers" (בבדיקות ה־"workers" כבויים).
+   - "app/main.py": מפעיל את ה־"worker" בעלייה ועוצר אותו בכיבוי.
+   - ".env.example": "STALL_SECONDS", "STALL_CHECK_SECONDS".
+   - "tests/test_detector.py": "12" בדיקות עם השעון המזויף. סה"כ "64" ב־"telemetry".
+   למה: אף אחד לא מדווח על "stall", אז השרת חייב לזהות אותו בעצמו. "now" הוא פרמטר כדי שבבדיקה אפשר יהיה "לקפוץ" "61" שניות בלי לחכות.
+   שינוי תכנון: בהתחלה תכננתי לסמן "כבר התרענו" לפי "last_seq". אבל ב־"upload_no_progress" התחנה ממשיכה לדווח, וכל דיווח מעלה את "last_seq", אז ההתראה הייתה יוצאת שוב בכל דיווח. עכשיו הסימון הוא לפי "last_progress_seq": התראה אחת לכל עצירה, ועוד אחת רק אם ההתקדמות חזרה ונעצרה שוב. ה־"message_id" עדיין כולל את "last_seq" שבו זוהתה העצירה, כמו שה־"spec" דורש.
+   בדיקת "mutation": מחקתי זמנית את השורה שמסמנת "כבר התרענו", הבדיקה "test_alerts_once_per_stall" נכשלה, והחזרתי.

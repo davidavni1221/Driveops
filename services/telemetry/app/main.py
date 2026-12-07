@@ -1,5 +1,6 @@
 """Telemetry service: runs, events, logs, stall detection, alerts (spec §4)."""
 
+import asyncio
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
@@ -7,6 +8,7 @@ from fastapi import FastAPI
 from app import db
 from app.api import router
 from app.config import Settings
+from app.detector import detector_loop
 from shared.errors import install_error_handlers
 from shared.logging_config import configure_logging
 from shared.request_id import RequestIdMiddleware
@@ -20,9 +22,16 @@ def create_app(settings: Settings | None = None, clock: db.Clock = db.utc_now) -
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
-        # Runs once at startup: create tables and stations if they don't exist.
+        # Startup: create tables and stations if they don't exist, start the workers.
         db.init_db(settings.db_path)
+        workers = []
+        if settings.run_workers:
+            workers.append(asyncio.create_task(detector_loop(settings, clock)))
         yield
+        # Shutdown: stop the workers.
+        for task in workers:
+            task.cancel()
+        await asyncio.gather(*workers, return_exceptions=True)
 
     app = FastAPI(title="Telemetry", lifespan=lifespan)
     app.state.settings = settings

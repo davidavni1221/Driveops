@@ -146,6 +146,7 @@ def test_failed_event_fails_the_run_and_writes_an_alert(client, sql, clock):
         "stage": "COPY",
         "message": "device removed",
         "detected_at": clock(),
+        "details": {},
     }
 
 

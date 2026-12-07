@@ -102,7 +102,9 @@ def _apply(conn: sqlite3.Connection, run: sqlite3.Row, event: EventIn, now: str)
 
     conn.execute(
         "UPDATE runs SET stage = ?, status = ?, last_seq = ?, bytes_done = ?, bytes_total = ?,"
-        " last_report_at = ?, last_progress_at = CASE WHEN ? THEN ? ELSE last_progress_at END"
+        " last_report_at = ?,"
+        " last_progress_at = CASE WHEN ? THEN ? ELSE last_progress_at END,"
+        " last_progress_seq = CASE WHEN ? THEN ? ELSE last_progress_seq END"
         " WHERE run_id = ?",
         (
             event.stage,
@@ -113,6 +115,8 @@ def _apply(conn: sqlite3.Connection, run: sqlite3.Row, event: EventIn, now: str)
             now,
             progressed,
             now,
+            progressed,
+            event.seq,
             run["run_id"],
         ),
     )
@@ -127,6 +131,7 @@ def add_alert(
     stage: str,
     message: str,
     now: str,
+    details: dict | None = None,
 ) -> None:
     """Write an alert to the outbox. Must be called inside the caller's transaction."""
     payload = {
@@ -139,6 +144,7 @@ def add_alert(
         "stage": stage,
         "message": message,
         "detected_at": now,
+        "details": details or {},
     }
     conn.execute(
         "INSERT INTO outbox (message_id, payload, created_at) VALUES (?, ?, ?)",

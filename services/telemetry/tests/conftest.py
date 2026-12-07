@@ -29,7 +29,8 @@ def clock():
 @pytest.fixture
 def client(tmp_path, clock):
     """A fresh app with its own empty database and a fake clock for every test."""
-    app = create_app(Settings(db_path=str(tmp_path / "telemetry.db")), clock=clock)
+    settings = Settings(db_path=str(tmp_path / "telemetry.db"), run_workers=False)
+    app = create_app(settings, clock=clock)
     # "with" runs the startup code (lifespan), which creates the tables.
     with TestClient(app) as test_client:
         yield test_client

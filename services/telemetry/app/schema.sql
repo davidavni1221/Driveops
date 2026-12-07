@@ -19,8 +19,11 @@ CREATE TABLE IF NOT EXISTS runs (
     bytes_done        INTEGER NOT NULL DEFAULT 0,
     bytes_total       INTEGER,
     last_progress_at  TEXT,                          -- last time bytes_done grew
+    last_progress_seq INTEGER,                       -- seq of the event that last grew it
     last_report_at    TEXT,                          -- last time any event arrived
-    stall_alerted_seq INTEGER,                       -- stall alert already sent for this seq
+    -- The last_progress_seq a stall alert was already sent for. While it equals
+    -- last_progress_seq, no new stall alert; once progress moves on, it can fire again.
+    stall_alert_progress_seq INTEGER,
     created_at        TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS runs_by_disk ON runs (disk_id);
