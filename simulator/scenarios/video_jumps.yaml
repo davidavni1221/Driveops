@@ -1,0 +1,25 @@
+name: video_jumps
+type: ticket
+description: A bad sector on the disk; 21 seconds of front camera could not be read.
+disk_id: D-2077
+ticket:
+  team: Perception
+  text: "D-2077 — the front camera video freezes and jumps around 12:04."
+stages:
+  COPY:
+    inject:
+      - at: 0.42
+        lines:
+          - "WARN [copy] read retry sector=88412160 attempt=1"
+          - "WARN [copy] read retry sector=88412160 attempt=2"
+          - "WARN [copy] read retry sector=88412160 attempt=3"
+          - "ERROR [copy] unreadable sector=88412160 skipped_bytes=4194304 sensor=front_cam"
+      - at: 0.43
+        lines:
+          - "WARN [copy] frame gap sensor=front_cam from=12:04:10 to=12:04:31 seconds=21"
+expected:
+  failed_stage: COPY
+  evidence:
+    - "read retry sector=88412160"
+    - "frame gap sensor=front_cam from=12:04:10 to=12:04:31"
+  ruled_out: [UPLOAD, PIPELINE]

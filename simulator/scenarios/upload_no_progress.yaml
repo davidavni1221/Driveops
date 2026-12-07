@@ -1,0 +1,24 @@
+name: upload_no_progress
+type: alert
+description: The upload destination stops answering; the upload log ends in timeouts.
+disk_id: D-4410
+# No error_code: nobody reports this failure, Telemetry detects the stall itself.
+alert_code: UPLOAD_NO_PROGRESS
+stages:
+  UPLOAD:
+    outcome: stalled
+    inject:
+      - at: 1
+        lines:
+          - "WARN [upload] request timeout ms=30000 chunk=5120"
+          - "WARN [upload] retrying chunk=5120 attempt=1"
+          - "WARN [upload] request timeout ms=30000 chunk=5120"
+          - "WARN [upload] retrying chunk=5120 attempt=2"
+          - "WARN [upload] request timeout ms=30000 chunk=5120"
+          - "WARN [upload] destination not responding retries=2"
+expected:
+  failed_stage: UPLOAD
+  evidence:
+    - "request timeout ms=30000"
+    - "destination not responding"
+  ruled_out: [COPY]

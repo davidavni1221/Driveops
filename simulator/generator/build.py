@@ -82,7 +82,9 @@ def _stage_lines(
     injected = sum(len(inj.lines) for inj in plan.inject)
 
     body_size = max(lines - len(header) - len(footer) - injected, 0)
-    body = [noise_line(stage, rng, i, body_size) for i in range(body_size)]
+    # A stage that stopped never reached its last chunk: the counter ends at ~40-80%.
+    total = body_size if plan.outcome == "completed" else int(body_size / rng.uniform(0.4, 0.8))
+    body = [noise_line(stage, rng, i, total) for i in range(body_size)]
 
     # Insert from the last position backwards, so earlier positions don't shift.
     for inj in sorted(plan.inject, key=lambda i: i.at, reverse=True):

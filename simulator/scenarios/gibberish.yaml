@@ -1,0 +1,29 @@
+name: gibberish
+type: ticket
+description: >
+  The upload resumed from a wrong offset after a connection reset, so the cloud copy
+  is corrupted. The pipeline sees decode errors, but it is not the cause.
+disk_id: D-3150
+ticket:
+  team: Mapping
+  text: "D-3150 — the data we got is gibberish, the decoder fails on half the files."
+stages:
+  UPLOAD:
+    checksum_mismatch: true
+    inject:
+      - at: 0.61
+        lines:
+          - "WARN [upload] connection reset by peer"
+          - "INFO [upload] reconnecting attempt=1"
+          - "WARN [upload] resume from offset=7683964928 expected_offset=7684489216"
+  PIPELINE:
+    inject:
+      - at: 0.55
+        lines:
+          - "WARN [pipeline] decode errors segment=1840 count=37"
+expected:
+  failed_stage: UPLOAD
+  evidence:
+    - "connection reset by peer"
+    - "resume from offset=7683964928 expected_offset=7684489216"
+  ruled_out: [COPY]

@@ -1,0 +1,23 @@
+name: rear_cam_missing
+type: ticket
+description: The rear camera stopped recording in the vehicle. Ingestion itself is fine.
+disk_id: D-1042
+ticket:
+  team: DI
+  text: "D-1042 — no rear camera footage."
+stages:
+  COPY:
+    manifest:
+      rear_cam: {files: 0, bytes: 0}
+    inject:
+      - at: 0.08
+        lines:
+          - "INFO [copy] reading recorder log entries=412"
+          - "WARN [copy] recorder: rear_cam: device not responding since=09:12:04"
+          - "WARN [copy] recorder: rear_cam: device not responding since=09:12:04 retry=1"
+expected:
+  failed_stage: VEHICLE
+  evidence:
+    - "MANIFEST sensor=rear_cam files=0"
+    - "rear_cam: device not responding"
+  ruled_out: [UPLOAD, PIPELINE]

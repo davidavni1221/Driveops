@@ -107,6 +107,8 @@ class Scenario(Strict):
                 stopped_at = stage
 
         for stage, plan in self.stages.items():
+            if self.type == "alert" and plan.error_code not in (None, self.alert_code):
+                raise ValueError(f"{stage}.error_code must equal alert_code {self.alert_code}")
             if stage != "COPY" and (plan.manifest or plan.header):
                 raise ValueError("manifest and header are COPY-only")
             if stage != "UPLOAD" and plan.checksum_mismatch:

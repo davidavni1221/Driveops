@@ -1,0 +1,19 @@
+name: copy_device_removed
+type: alert
+description: The disk was pulled out in the middle of the copy; the copy is partial.
+disk_id: D-5003
+alert_code: COPY_DEVICE_REMOVED
+stages:
+  COPY:
+    outcome: failed
+    error_code: COPY_DEVICE_REMOVED
+    inject:
+      - at: 1
+        lines:
+          - "WARN [copy] usb link reset port=2"
+          - "ERROR [copy] device removed device=/dev/sdb"
+          - "ERROR [copy] read failed errno=ENODEV"
+expected:
+  failed_stage: COPY
+  evidence:
+    - "device removed device=/dev/sdb"

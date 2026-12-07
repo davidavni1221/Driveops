@@ -1,0 +1,23 @@
+name: pipeline_schema_unsupported
+type: alert
+description: >
+  New vehicle firmware writes schema 4.2, which the pipeline does not support.
+  The pipeline fails, but the cause is upstream (firmware).
+disk_id: D-6020
+alert_code: PIPELINE_SCHEMA_UNSUPPORTED
+stages:
+  COPY:
+    header: {firmware: "8.0.0", schema: "4.2"}
+  PIPELINE:
+    outcome: failed
+    error_code: PIPELINE_SCHEMA_UNSUPPORTED
+    inject:
+      - at: 1
+        lines:
+          - "ERROR [pipeline] unsupported schema version=4.2 supported=4.0,4.1"
+expected:
+  failed_stage: VEHICLE
+  evidence:
+    - "unsupported schema version=4.2"
+    - "firmware=8.0.0"
+  ruled_out: [UPLOAD]
