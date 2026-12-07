@@ -63,10 +63,13 @@ jobs:
               "import urllib.request; print(urllib.request.urlopen('http://$svc:8000/health', timeout=3).read().decode())"
           done
       - name: Only cases has a published port
+        # A published port shows as "0.0.0.0:8000->8000/tcp", an internal one as "8000/tcp".
         run: |
+          ports() { docker compose ps "$1" --format '{{.Ports}}'; }
+          ports cases | grep -q -- '->' || { echo "cases is not published"; exit 1; }
           for svc in telemetry analyzer; do
-            if docker compose port "$svc" 8000 2>/dev/null | grep -q .; then
-              echo "$svc is exposed outside"; exit 1
+            if ports "$svc" | grep -q -- '->'; then
+              echo "$svc is exposed outside: $(ports "$svc")"; exit 1
             fi
           done
       - name: Logs
