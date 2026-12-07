@@ -14,8 +14,8 @@ from shared.request_id import RequestIdMiddleware
 SERVICE = "telemetry"
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
-    """Build the app. Tests pass their own settings (e.g. a temporary database)."""
+def create_app(settings: Settings | None = None, clock: db.Clock = db.utc_now) -> FastAPI:
+    """Build the app. Tests pass their own settings (a temporary database) and a fake clock."""
     settings = settings or Settings.from_env()
 
     @asynccontextmanager
@@ -26,6 +26,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     app = FastAPI(title="Telemetry", lifespan=lifespan)
     app.state.settings = settings
+    app.state.clock = clock
     app.add_middleware(RequestIdMiddleware)
     install_error_handlers(app)
     app.include_router(router)

@@ -6,7 +6,8 @@ pattern work later: event, run update and outbox row commit together or not at a
 """
 
 import sqlite3
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -43,6 +44,26 @@ def connection(db_path: str) -> Iterator[sqlite3.Connection]:
         yield conn
     finally:
         conn.close()
+
+
+@contextmanager
+def write_transaction(conn: sqlite3.Connection) -> Iterator[sqlite3.Connection]:
+    """A transaction that takes the write lock at the start, before any read.
+
+    Without it, two requests could both read last_seq=4, and the one that commits
+    last wins even if its seq is older. IMMEDIATE makes the second one wait.
+    """
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        yield conn
+    except BaseException:
+        conn.rollback()
+        raise
+    conn.commit()
+
+
+# Returns the current server time as an ISO string. Tests replace it with a fake clock.
+Clock = Callable[[], str]
 
 
 def utc_now() -> str:
