@@ -225,3 +225,12 @@
    - "app/models.py": "CaseView". "tests/conftest.py": "FakeTelemetry" עונה גם על "context" ולוגים. "tests/test_read_api.py": "19" בדיקות. סה"כ "84" ב־"cases".
    למה: רק "Cases" חשוף החוצה (סעיף "8" ב־"spec"), אז ה־"UI" קורא דרכו גם את נתוני הריצה וגם את הלוגים. סעיף "5" ב־"spec" דורש שכש־"Telemetry" לא זמין, יוצג "unavailable" ולא רשימה ריקה. לכן דף ה־"case" מחזיר "200" עם "run_data: unavailable", וצפייה בלוג מחזירה "503" ברור.
    טעות בדרך: כתבתי בדיקה שלא בדקה כלום (תנאי "if False"). תפסתי את זה לפני ה־"commit" והחלפתי אותה בבדיקה אמיתית.
+
+29. צעד "5" מתוך "6": הסימולטור כשירות.
+   - "simulator/app/main.py" (חדש): שירות "FastAPI". "GET /scenarios" מחזיר רשימת תרחישים. "POST /scenarios/{name}/start" מתחיל תרחיש ברקע ומחזיר "202" (אפשר גם "count" עד "10", בשביל ריצות רקע). "GET /simulations/{run_id}" מחזיר את מצב השליחה. "POST /simulations/{run_id}/duplicate" שולח שוב את האירוע האחרון (FR7).
+   - "simulator/app/sender.py" (חדש): שולח ריצה דרך אותם "APIs" שתחנה וצוות אמיתיים משתמשים בהם: קודם יצירת ריצה, ואחר כך לכל שלב האירועים שלו (בהפסקות, כדי שב־"UI" רואים התקדמות) והלוג במנות של "1,000". בתרחיש של פנייה הוא פותח פנייה ב־"Cases". כל בקשה נושאת את ה־"token" ואת ה־"X-Request-ID". על תקלת רשת או "5xx" הוא מנסה שוב, עד "3" פעמים. זה בטוח, כי כל השליחות ל־"Telemetry" הן "idempotent". על "4xx" הוא לא מנסה שוב, כי זו טעות שלנו (למשל "token" שגוי).
+   - "simulator/generator/build.py": "generate" מקבל "disk_id", כדי שלכל ריצת רקע יהיה דיסק משלה.
+   - "simulator/app/config.py", "requirements.txt", "simulator/Dockerfile", "docker-compose.yml" (שירות "simulator", לא חשוף החוצה), ".env.example" ("SIM_EVENT_SECONDS").
+   - "tests/test_service.py": "15" בדיקות. "FakeServers" עונה כמו "Telemetry" ו־"Cases" ורושם כל בקשה. נבדקים סדר השליחה, ה־"token", ה־"X-Request-ID", מנות הלוג, ניסיונות חוזרים, ושאין ניסיון חוזר על "4xx". סה"כ "116" ב־"simulator".
+   - ".github/workflows/ci.yml": בדיקה מקצה לקצה בעבודת "docker". התרחיש "rear_cam_missing" רץ דרך כל השירותים האמיתיים, ונבדק שנפתחה פנייה, שהיא מקושרת לריצה, ושדף ה־"case" מציג את הריצה כ־"READY".
+   למה: לוח הסימולטור ב־"UI" (צעד "6") והדמו כולו צריכים דרך להריץ תרחיש בלחיצה. זו גם הפעם הראשונה שכל השירותים עובדים יחד באמת, וה־"CI" בודק את זה בכל "push".

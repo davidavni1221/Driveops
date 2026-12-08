@@ -51,6 +51,19 @@ services:
       analyzer:
         condition: service_healthy
 
+  # Replaces stations and teams (spec §2). Internal only: the UI reaches it via Cases.
+  simulator:
+    <<: *service
+    build:
+      context: .
+      dockerfile: simulator/Dockerfile
+    environment:
+      TELEMETRY_URL: http://telemetry:8000
+      CASES_URL: http://cases:8000
+    depends_on:
+      cases:
+        condition: service_healthy
+
 # Named volumes keep the SQLite files across restarts and redeploys.
 volumes:
   telemetry-data:

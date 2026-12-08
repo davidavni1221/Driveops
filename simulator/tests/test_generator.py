@@ -147,3 +147,9 @@ def test_manifest_override_and_checksum_mismatch():
 def test_invalid_scenario_is_rejected(fields):
     with pytest.raises(ValidationError):
         scenario(**fields)
+
+
+def test_disk_id_can_be_overridden():
+    run = generate(load_all()["healthy"], seed=1, lines=100, disk_id="D-5555")
+    assert run.disk_id == "D-5555"
+    assert "disk=D-5555" in run.logs["COPY"][0]
