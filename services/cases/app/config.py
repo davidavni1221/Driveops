@@ -10,7 +10,12 @@ class Settings:
     db_path: str = "cases.db"
     # Background workers (the SQS consumer). Tests turn them off.
     run_workers: bool = True
+    # Telemetry's internal address. In docker-compose: http://telemetry:8000.
+    telemetry_url: str = "http://localhost:8001"
 
     @classmethod
     def from_env(cls) -> "Settings":
-        return cls(db_path=os.getenv("CASES_DB_PATH", cls.db_path))
+        return cls(
+            db_path=os.getenv("CASES_DB_PATH", cls.db_path),
+            telemetry_url=os.getenv("TELEMETRY_URL", cls.telemetry_url),
+        )

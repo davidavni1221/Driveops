@@ -8,7 +8,9 @@ from fastapi import APIRouter, Depends, Header, Request
 
 from app import db
 from app.cases import get_case, update_case
-from app.models import CaseDetail, CasePatch
+from app.models import CaseDetail, CasePatch, TicketCreate
+from app.telemetry_client import TelemetryClient
+from app.tickets import open_ticket, retry_link
 
 router = APIRouter()
 
@@ -27,13 +29,27 @@ def get_user(x_demo_user: Annotated[str, Header()] = "operator") -> str:
     return x_demo_user
 
 
+def get_telemetry(request: Request) -> TelemetryClient:
+    return request.app.state.telemetry
+
+
 Conn = Annotated[sqlite3.Connection, Depends(get_conn)]
+Telemetry = Annotated[TelemetryClient, Depends(get_telemetry)]
 Clock = Annotated[db.Clock, Depends(get_clock)]
 User = Annotated[str, Depends(get_user)]
 
 
+@router.post("/cases", status_code=201)
+def create_ticket(
+    body: TicketCreate, conn: Conn, clock: Clock, user: User, telemetry: Telemetry
+) -> CaseDetail:
+    """Open a ticket. Saved even when Telemetry is down (then without a run)."""
+    return open_ticket(conn, body, telemetry, user, clock())
+
+
 @router.get("/cases/{case_id}")
-def read_case(case_id: int, conn: Conn) -> CaseDetail:
+def read_case(case_id: int, conn: Conn, clock: Clock, telemetry: Telemetry) -> CaseDetail:
+    retry_link(conn, case_id, telemetry, clock())
     return get_case(conn, case_id)
 
 

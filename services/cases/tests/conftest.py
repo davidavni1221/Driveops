@@ -1,5 +1,6 @@
 from datetime import UTC, datetime, timedelta
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 
@@ -7,6 +8,7 @@ from app import db
 from app.cases import create_case
 from app.config import Settings
 from app.main import create_app
+from app.telemetry_client import TelemetryClient
 
 
 class FakeClock:
@@ -27,10 +29,43 @@ def clock():
     return FakeClock()
 
 
+class FakeTelemetry:
+    """Answers like the Telemetry service, through httpx.MockTransport (no network).
+
+    The real TelemetryClient is used, so its URLs, headers and error handling are tested.
+    """
+
+    def __init__(self):
+        self.runs: dict[str, list[dict]] = {}  # disk_id → runs, newest first
+        self.down = False
+        self.requests: list[httpx.Request] = []
+
+    def handle(self, request: httpx.Request) -> httpx.Response:
+        self.requests.append(request)
+        if self.down:
+            raise httpx.ConnectError("connection refused", request=request)
+        if request.url.path == "/runs":
+            return httpx.Response(200, json=self.runs.get(request.url.params["disk_id"], []))
+        return httpx.Response(404, json={"error": {"code": "NOT_FOUND"}})
+
+    def add_run(self, disk_id: str, run_id: str, station_id: str = "S2") -> None:
+        run = {"run_id": run_id, "station_id": station_id, "disk_id": disk_id}
+        self.runs.setdefault(disk_id, []).insert(0, run)
+
+    def client(self) -> TelemetryClient:
+        return TelemetryClient("http://telemetry", transport=httpx.MockTransport(self.handle))
+
+
 @pytest.fixture
-def client(tmp_path, clock):
+def telemetry():
+    return FakeTelemetry()
+
+
+@pytest.fixture
+def client(tmp_path, clock, telemetry):
     settings = Settings(db_path=str(tmp_path / "cases.db"), run_workers=False)
-    with TestClient(create_app(settings, clock=clock)) as test_client:
+    app = create_app(settings, clock=clock, telemetry=telemetry.client())
+    with TestClient(app) as test_client:
         yield test_client
 
 

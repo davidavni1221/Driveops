@@ -1,6 +1,6 @@
 """Request and response bodies (Pydantic). Unknown fields are rejected (422)."""
 
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -8,6 +8,17 @@ CaseType = Literal["ALERT", "TICKET"]
 Status = Literal["OPEN", "INVESTIGATING", "ASSIGNED", "RESOLVED"]
 # Who can own a case. The AI suggests one of these; the operator decides (spec §3).
 Team = Literal["Vehicle", "Station Support", "Infrastructure", "Data Engineering"]
+Id = Annotated[str, Field(pattern=r"^[A-Za-z0-9._-]{1,100}$")]
+
+
+class TicketCreate(BaseModel):
+    """A request from a data team, in plain words (spec §1)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    requester_team: str = Field(pattern=r"^[A-Za-z0-9 _-]{1,40}$")
+    disk_id: Id
+    description: str = Field(min_length=1, max_length=2000)
 
 
 class CasePatch(BaseModel):

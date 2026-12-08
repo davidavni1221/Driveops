@@ -198,3 +198,10 @@
    - "app/config.py", "app/db.py", "app/main.py" ("create_app"), "docker-compose.yml" ו־".env.example" ("CASES_DB_PATH").
    - בדיקות: "tests/test_transitions.py" (כל זוג סטטוסים, "16" צירופים, בלי מסד נתונים) ו־"tests/test_cases_api.py". סה"כ "41" ב־"cases".
    למה: זה הלב של עבודת המפעיל (סעיף "3" ב־"spec"). כשהחוקים כתובים בפונקציה אחת שלא תלויה במסד נתונים ("check_patch"), אפשר לבדוק את כל הצירופים בקלות. בדיקה אחת מוודאת ששינוי שנדחה לא משאיר שום שינוי ב־"case".
+
+26. צעד "2" מתוך "6": פניות ("tickets").
+   - "services/cases/app/telemetry_client.py" (חדש): לקוח "httpx" ל־"Telemetry", עם "timeout" של "3" שניות ("spec" סעיף "5"). כל קריאה מעבירה את "X-Request-ID". כל תקלת רשת (סירוב חיבור, "timeout") או תשובת "5xx" הופכת ל־"503" "TELEMETRY_UNAVAILABLE".
+   - "app/tickets.py" (חדש): "POST /cases" פותח פנייה ומקשר אותה לריצה החדשה ביותר של הדיסק ("GET /runs?disk_id="). החיפוש קורה לפני הטרנזקציה. אם "Telemetry" לא זמין או שאין עדיין ריצה, הפנייה נשמרת בלי ריצה עם רשומה "RUN_LINK_PENDING", והקישור ינוסה שוב בכל קריאה של ה־"case" ("GET /cases/{id}").
+   - "app/models.py": "TicketCreate". "app/config.py", "docker-compose.yml": "TELEMETRY_URL". "requirements.txt": "httpx".
+   - "tests/conftest.py": "FakeTelemetry" עונה כמו "Telemetry" דרך "httpx.MockTransport", בלי שרת אמיתי. כך גם הלקוח האמיתי נבדק. "tests/test_tickets.py" ("8") ו־"tests/test_telemetry_client.py" ("6"). סה"כ "55" ב־"cases".
+   למה: פנייה של צוות היא בקשה של בן אדם, ואסור שתלך לאיבוד רק כי שירות אחר לא זמין באותו רגע. הקריאה ל־"Telemetry" לא נעשית בתוך הטרנזקציה, כדי ששירות איטי לא יחזיק את המנעול של מסד הנתונים.

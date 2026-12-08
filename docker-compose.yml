@@ -40,6 +40,7 @@ services:
       dockerfile: services/cases/Dockerfile
     environment:
       CASES_DB_PATH: /data/cases.db
+      TELEMETRY_URL: http://telemetry:8000
     ports:
       - "8000:8000"
     volumes:
