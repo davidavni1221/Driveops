@@ -52,7 +52,11 @@ jobs:
       - uses: actions/checkout@v5
       - name: Create .env
         # A throwaway value for CI only; the real token lives in .env on EC2.
-        run: echo "STATION_TOKEN=ci-token" > .env
+        run: |
+          echo "STATION_TOKEN=ci-token" > .env
+          echo "SIM_EVENT_SECONDS=0.01" >> .env
+          echo "DEMO_USERS=ci:ci-pass" >> .env
+          echo "SESSION_SECRET=ci-session-secret" >> .env
       - name: Build and start
         # --wait: return only when every healthcheck passes (fails otherwise).
         run: docker compose up -d --build --wait --wait-timeout 90
@@ -70,7 +74,7 @@ jobs:
         run: |
           ports() { docker compose ps "$1" --format '{{.Ports}}'; }
           ports cases | grep -q -- '->' || { echo "cases is not published"; exit 1; }
-          for svc in telemetry analyzer; do
+          for svc in telemetry analyzer simulator; do
             if ports "$svc" | grep -q -- '->'; then
               echo "$svc is exposed outside: $(ports "$svc")"; exit 1
             fi
@@ -97,6 +101,49 @@ jobs:
           assert post("wrong") == 401, "wrong token must be refused"
           assert post("ci-token") == 201, "right token must be accepted"
           print("token check ok")
+          EOF
+      - name: End to end - a ticket scenario through all services
+        # Like the UI: log in to Cases, start the scenario through the Cases simulator panel
+        # → simulator → Telemetry (run, events, logs) → simulator opens a ticket in Cases
+        # → Cases links it to the run → the case page shows the run as READY.
+        run: |
+          docker compose exec -T cases python - <<'EOF'
+          import json, time, urllib.error, urllib.request
+          from http.cookiejar import CookieJar
+
+          browser = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(CookieJar()))
+          cases = "http://localhost:8000"
+
+          def call(path, body=None):
+              data = json.dumps(body).encode() if body is not None else None
+              request = urllib.request.Request(
+                  cases + path, data, {"Content-Type": "application/json"},
+                  method="POST" if data else "GET",
+              )
+              return json.load(browser.open(request, timeout=10))
+
+          try:
+              call("/cases")
+              raise SystemExit("cases answered without a login")
+          except urllib.error.HTTPError as error:
+              assert error.code == 401, error.code
+
+          call("/auth/login", {"username": "ci", "password": "ci-pass"})
+          [started] = call("/simulator/scenarios/rear_cam_missing/start", {"seed": 1, "lines": 300})
+          run_id = started["run_id"]
+          for _ in range(120):
+              [state] = [s for s in call("/simulator/simulations") if s["run_id"] == run_id]
+              if state["state"] != "running":
+                  break
+              time.sleep(0.5)
+          assert state["state"] == "done", state
+
+          [case] = call("/cases?type=TICKET")
+          assert case["run_id"] == run_id, case
+          page = call(f"/cases/{case['case_id']}")
+          assert page["run_data"] == "ok", page["run_data"]
+          assert page["run_context"]["run"]["status"] == "READY"
+          print("end to end ok:", run_id, "→ case", case["case_id"])
           EOF
       - name: Logs
         if: always()

@@ -185,3 +185,75 @@
    - ".github/workflows/ci.yml": עבודת "docker" יוצרת ".env" עם "token" זמני, ובודקת מתוך הקונטיינר של "cases" ש־"Telemetry" מחזיר "401" בלי "token" או עם "token" שגוי, ו־"201" עם ה־"token" הנכון.
    - "docs/spec.md": נוסף "401" לרשימת השגיאות בסעיף "5" (חוק: שינוי בתכנון מעדכן את ה־"spec" באותו "PR").
    למה: ה־"spec" (סעיף "8") דורש "token" ל־"API" של התחנות. בלי זה, כל מי שמגיע לשירות יכול לשלוח אירועים ולוגים מזויפים ולפתוח תקלות.
+
+
+=== "08.12.2026" — שלב "4": "Cases" ו־"UI" ===
+
+25. פתחתי את הענף "feat/cases". צעד "1" מתוך "6": ה־"case" ומעברי הסטטוס.
+   - ריפקטור: "shared/sqlite.py" (חדש). העברתי לשם את הקוד הכללי של "SQLite" מ־"telemetry" ("connect", "write_transaction", השעון), כדי ש־"cases" ישתמש באותו קוד ולא בהעתק. "services/telemetry/app/db.py" משאיר רק את מה שייחודי לו. "89" הבדיקות של "telemetry" עוברות בלי שינוי, ונוספו "3" בדיקות ב־"shared/tests/test_sqlite.py".
+   - "services/cases/app/schema.sql": הטבלאות "cases", "case_actions" (ההיסטוריה) ו־"processed_messages" (לצעד "3"). "UNIQUE index" אוכף "case" אחד לכל "run_id + stage + error_code" בהתראות (FR2).
+   - "app/cases.py": חוקי הסטטוס. "OPEN → INVESTIGATING → ASSIGNED / RESOLVED", ו־"ASSIGNED → RESOLVED". שיוך דורש צוות, וסגירה דורשת הערה. שינוי צוות מותר רק ב־"ASSIGNED", והערה מותרת בכל סטטוס. "RESOLVED → OPEN" קורה רק כשהתראה חוזרת (צעד "3"), לא ידנית. כל פעולה נרשמת ב־"case_actions" עם משתמש וזמן.
+   - "app/api.py": "GET /cases/{id}", "PATCH /cases/{id}". המשתמש נלקח זמנית מהכותרת "X-Demo-User", עד ההתחברות בצעד "6".
+   - "app/models.py": "CasePatch", "Case", "CaseDetail". הצוותים: "Vehicle", "Station Support", "Infrastructure", "Data Engineering".
+   - "app/config.py", "app/db.py", "app/main.py" ("create_app"), "docker-compose.yml" ו־".env.example" ("CASES_DB_PATH").
+   - בדיקות: "tests/test_transitions.py" (כל זוג סטטוסים, "16" צירופים, בלי מסד נתונים) ו־"tests/test_cases_api.py". סה"כ "41" ב־"cases".
+   למה: זה הלב של עבודת המפעיל (סעיף "3" ב־"spec"). כשהחוקים כתובים בפונקציה אחת שלא תלויה במסד נתונים ("check_patch"), אפשר לבדוק את כל הצירופים בקלות. בדיקה אחת מוודאת ששינוי שנדחה לא משאיר שום שינוי ב־"case".
+
+26. צעד "2" מתוך "6": פניות ("tickets").
+   - "services/cases/app/telemetry_client.py" (חדש): לקוח "httpx" ל־"Telemetry", עם "timeout" של "3" שניות ("spec" סעיף "5"). כל קריאה מעבירה את "X-Request-ID". כל תקלת רשת (סירוב חיבור, "timeout") או תשובת "5xx" הופכת ל־"503" "TELEMETRY_UNAVAILABLE".
+   - "app/tickets.py" (חדש): "POST /cases" פותח פנייה ומקשר אותה לריצה החדשה ביותר של הדיסק ("GET /runs?disk_id="). החיפוש קורה לפני הטרנזקציה. אם "Telemetry" לא זמין או שאין עדיין ריצה, הפנייה נשמרת בלי ריצה עם רשומה "RUN_LINK_PENDING", והקישור ינוסה שוב בכל קריאה של ה־"case" ("GET /cases/{id}").
+   - "app/models.py": "TicketCreate". "app/config.py", "docker-compose.yml": "TELEMETRY_URL". "requirements.txt": "httpx".
+   - "tests/conftest.py": "FakeTelemetry" עונה כמו "Telemetry" דרך "httpx.MockTransport", בלי שרת אמיתי. כך גם הלקוח האמיתי נבדק. "tests/test_tickets.py" ("8") ו־"tests/test_telemetry_client.py" ("6"). סה"כ "55" ב־"cases".
+   למה: פנייה של צוות היא בקשה של בן אדם, ואסור שתלך לאיבוד רק כי שירות אחר לא זמין באותו רגע. הקריאה ל־"Telemetry" לא נעשית בתוך הטרנזקציה, כדי ששירות איטי לא יחזיק את המנעול של מסד הנתונים.
+
+27. צעד "3" מתוך "6": ה־"SQS consumer" ("services/cases/app/consumer.py", חדש).
+   - "handle_alert": בטרנזקציה אחת: אם ה־"message_id" כבר טופל, לא עושים כלום. אחרת: אם אין "case" ל־"run_id + stage + error_code", פותחים "case" חדש מסוג "ALERT" ("OPEN", בלי צוות). אם ה־"case" במצב "RESOLVED", פותחים אותו מחדש ("REOPENED", "OPEN", הצוות מתאפס, וההיסטוריה שומרת מי היה הבעלים). אם הוא עדיין פתוח, מוסיפים "ALERT_REPEATED" להיסטוריה. בכל מקרה רושמים את ה־"message_id" ב־"processed_messages".
+   - "process_batch": מקבל עד "10" הודעות, מטפל בכל אחת, ומוחק אותה מ־"SQS" רק אחרי שהטרנזקציה נשמרה. הודעה שבורה לא נמחקת, ואחרי "5" ניסיונות "SQS" מעביר אותה ל־"DLQ". הודעה שבורה אחת לא עוצרת את האחרות.
+   - "SqsReceiver": "boto3" עם "long polling" ("WaitTimeSeconds"), כדי לא לשאול את "SQS" שוב ושוב כשאין הודעות.
+   - "consumer_loop": "worker" ברקע. רץ רק כש־"SQS_QUEUE_URL" מוגדר.
+   - "app/models.py": "AlertMessage", בדיוק הצורה ש־"Telemetry" שולח. "app/config.py": "SQS_QUEUE_URL", "AWS_REGION", "sqs_wait_seconds". "app/main.py": "create_app" מקבל גם "receiver". "requirements.txt": "boto3".
+   - "tests/test_consumer.py": "10" בדיקות. "FakeReceiver" מתנהג כמו תור "SQS": הודעה נשארת עד שמוחקים אותה. נבדקים פתיחה, כפילות, חזרה, פתיחה מחדש, הודעה שבורה, מחיקה שנכשלה, וה־"Stubber" של "boto3". סה"כ "65" ב־"cases".
+   למה: זה הצד השני של ה־"outbox" (ה־"idempotent consumer" בסעיף "5" ב־"spec"). "SQS Standard" יכול למסור הודעה פעמיים, וה־"publisher" שולח "at-least-once". לכן ה־"consumer" חייב לזהות כפילויות, והמחיקה חייבת להיות אחרי השמירה: אם השירות קורס בין השניים, ההודעה חוזרת ומזוהה ככפולה, ולא נוצר "case" שני.
+   בדיקת "mutation": ביטלתי זמנית את זיהוי הכפילויות, ושתי בדיקות נכשלו. החזרתי.
+
+28. צעד "4" מתוך "6": "API" לקריאה, בשביל ה־"UI".
+   - "services/cases/app/views.py" (חדש):
+     · "GET /cases": תור ה־"cases" (FR4), מהפעילות האחרונה לישנה, עם סינון לפי "type", "status", "station_id", "owner_team" (כולל "UNASSIGNED" ל־"cases" בלי צוות). ערך סינון לא מוכר מחזיר "422".
+     · "GET /cases/{id}": ה־"case", ההיסטוריה, ונתוני הריצה מ־"Telemetry" ("run_context"). השדה "run_data" אומר מה מצב הנתונים: "ok", "no_run" (פנייה שעוד לא קושרה), "not_found", או "unavailable" (כש־"Telemetry" לא זמין). במקרה האחרון הדף עדיין עובד.
+     · "GET /cases/{id}/logs?stage=&from=&to=": "proxy" ללוגים של הריצה ב־"Telemetry".
+   - "app/telemetry_client.py": "context" ו־"logs". תשובת "422" מ־"Telemetry" עוברת הלאה כ־"422" עם הסיבה שלה, ולא הופכת ל־"503" מטעה.
+   - "app/models.py": "CaseView". "tests/conftest.py": "FakeTelemetry" עונה גם על "context" ולוגים. "tests/test_read_api.py": "19" בדיקות. סה"כ "84" ב־"cases".
+   למה: רק "Cases" חשוף החוצה (סעיף "8" ב־"spec"), אז ה־"UI" קורא דרכו גם את נתוני הריצה וגם את הלוגים. סעיף "5" ב־"spec" דורש שכש־"Telemetry" לא זמין, יוצג "unavailable" ולא רשימה ריקה. לכן דף ה־"case" מחזיר "200" עם "run_data: unavailable", וצפייה בלוג מחזירה "503" ברור.
+   טעות בדרך: כתבתי בדיקה שלא בדקה כלום (תנאי "if False"). תפסתי את זה לפני ה־"commit" והחלפתי אותה בבדיקה אמיתית.
+
+29. צעד "5" מתוך "6": הסימולטור כשירות.
+   - "simulator/app/main.py" (חדש): שירות "FastAPI". "GET /scenarios" מחזיר רשימת תרחישים. "POST /scenarios/{name}/start" מתחיל תרחיש ברקע ומחזיר "202" (אפשר גם "count" עד "10", בשביל ריצות רקע). "GET /simulations/{run_id}" מחזיר את מצב השליחה. "POST /simulations/{run_id}/duplicate" שולח שוב את האירוע האחרון (FR7).
+   - "simulator/app/sender.py" (חדש): שולח ריצה דרך אותם "APIs" שתחנה וצוות אמיתיים משתמשים בהם: קודם יצירת ריצה, ואחר כך לכל שלב האירועים שלו (בהפסקות, כדי שב־"UI" רואים התקדמות) והלוג במנות של "1,000". בתרחיש של פנייה הוא פותח פנייה ב־"Cases". כל בקשה נושאת את ה־"token" ואת ה־"X-Request-ID". על תקלת רשת או "5xx" הוא מנסה שוב, עד "3" פעמים. זה בטוח, כי כל השליחות ל־"Telemetry" הן "idempotent". על "4xx" הוא לא מנסה שוב, כי זו טעות שלנו (למשל "token" שגוי).
+   - "simulator/generator/build.py": "generate" מקבל "disk_id", כדי שלכל ריצת רקע יהיה דיסק משלה.
+   - "simulator/app/config.py", "requirements.txt", "simulator/Dockerfile", "docker-compose.yml" (שירות "simulator", לא חשוף החוצה), ".env.example" ("SIM_EVENT_SECONDS").
+   - "tests/test_service.py": "15" בדיקות. "FakeServers" עונה כמו "Telemetry" ו־"Cases" ורושם כל בקשה. נבדקים סדר השליחה, ה־"token", ה־"X-Request-ID", מנות הלוג, ניסיונות חוזרים, ושאין ניסיון חוזר על "4xx". סה"כ "116" ב־"simulator".
+   - ".github/workflows/ci.yml": בדיקה מקצה לקצה בעבודת "docker". התרחיש "rear_cam_missing" רץ דרך כל השירותים האמיתיים, ונבדק שנפתחה פנייה, שהיא מקושרת לריצה, ושדף ה־"case" מציג את הריצה כ־"READY".
+   למה: לוח הסימולטור ב־"UI" (צעד "6") והדמו כולו צריכים דרך להריץ תרחיש בלחיצה. זו גם הפעם הראשונה שכל השירותים עובדים יחד באמת, וה־"CI" בודק את זה בכל "push".
+
+30. צעד "6א" מתוך "6": התחברות, הגנה על ה־"endpoints", ו־"proxy" לסימולטור.
+   - "services/cases/app/auth.py" (חדש): התחברות דמו. המשתמשים מגיעים מ־"DEMO_USERS" ב־".env". אחרי התחברות השרת שם "cookie" עם שם המשתמש, זמן תפוגה ("12" שעות) וחתימת "HMAC" עם "SESSION_SECRET". רק השרת יודע את הסוד, אז אי אפשר לזייף או לשנות את ה־"cookie": שינוי של תו אחד שובר את החתימה. ה־"cookie" הוא "HttpOnly" (קוד "JavaScript" לא יכול לקרוא אותו) ו־"SameSite=Lax" (אתר אחר לא יכול לשלוח איתו בקשות "POST" או "PATCH"). אם חסרה הגדרה, ההתחברות נחסמת עם "503", ולא נפתחת לכולם.
+   - "app/api.py": "POST /auth/login", "POST /auth/logout", "GET /auth/me". כל ה־"endpoints" של ה־"cases" דורשים התחברות (אחרת "401"). מי שביצע פעולה נלקח מה־"cookie", ולא מה־"header" הזמני "X-Demo-User" שהוסר. "POST /cases" מקבל גם את ה־"token" של התחנה, כדי שהסימולטור יוכל לפתוח פניות (המשתמש נרשם כ־"simulator"). ה־"token" לא מאפשר לקרוא או לשנות "cases".
+   - "app/simulator_client.py" (חדש) ו־"/simulator/..." ב־"api.py": "proxy" לסימולטור, בשביל לוח הסימולטור ב־"UI". דורש התחברות. שמות לא תקינים נחסמים לפני שהם מגיעים לסימולטור. שגיאות של הסימולטור ("404", "409", "422") עוברות כמו שהן. אם הסימולטור לא זמין, מוחזר "503" עם "SIMULATOR_UNAVAILABLE".
+   - "app/config.py": "DEMO_USERS", "SESSION_SECRET", "COOKIE_SECURE", "SIMULATOR_URL". "docker-compose.yml": "SIMULATOR_URL". ".env.example": ההגדרות החדשות עם הסבר.
+   - בדיקות: "tests/test_auth.py" ("24" בדיקות: כל "endpoint" בלי התחברות מחזיר "401", "cookie" בטוח, סיסמה שגויה, "logout", "cookie" ששונה או שהוחלף בו המשתמש, תפוגה עם שעון מזויף, "token" של תחנה, הגדרות חסרות). "tests/test_simulator_proxy.py" ("7" בדיקות, עם "FakeSimulator"). ה־"fixture" "client" מתחבר עכשיו כ־"dana". סה"כ "115" ב־"cases". בדיקת "mutation": הורדתי בכל פעם בדיקה אחת (חתימה, סיסמה, תפוגה, "token"), ובכל פעם בדיקה נכשלה.
+   - ".github/workflows/ci.yml": הבדיקה מקצה לקצה עובדת עכשיו כמו ה־"UI": בודקת שבלי התחברות מקבלים "401", מתחברת, מריצה את התרחיש דרך ה־"proxy" של "Cases", ורק אז בודקת את הפנייה.
+   - "docs/spec.md": נוספו "/auth/login" ו־"/simulator/*" לרשימת ה־"endpoints" של "Cases", ו־"401" כולל עכשיו גם "אין התחברות".
+   למה: סעיף "8" ב־"spec" דורש התחברות ל־"UI", ורק "Cases" חשוף החוצה. לכן גם לוח הסימולטור עובר דרכו.
+
+31. צעד "6ב" מתוך "6": ה־"UI".
+   - "services/cases/app/static/" (חדש): "index.html", "app.js", "style.css". "HTML" ו־"JavaScript" פשוטים, בלי "build" (כמו שכתוב ב־"spec"). "Cases" מגיש אותם ב־"/ui", ו־"/" מפנה לשם.
+     · מסך התחברות.
+     · תור ה־"cases": סינון לפי סוג, סטטוס, תחנה וצוות (כולל "unassigned"). מתרענן כל "5" שניות.
+     · דף "case": הפרטים, פרטי ההתראה, נתוני הריצה (סטטוס, התקדמות, "last progress", "last report"), טבלת אירועים, והיסטוריה. כפתורי הפעולה משתנים לפי הסטטוס: "Start investigating", "Assign", "Reassign", "Resolve", "Add note". כש־"Telemetry" לא זמין מופיעה אזהרה צהובה, ולא דף ריק. כפתור "Investigate with AI" מושבת עד שלב "5".
+     · צופה לוגים: לשונית לכל שלב, "200" שורות בעמוד, הקודם/הבא, קפיצה לשורה עם הדגשה, ושורות "WARN" ו־"ERROR" צבועות.
+     · לוח סימולטור: בחירת תרחיש, תחנה ו־"seed", "Start", "10 healthy runs", טבלת ריצות שמתרעננת כל "2" שניות, קישור לפנייה שנפתחה, וכפתור "Send duplicate" (FR7).
+   - כלל בטיחות: כל מידע מהשרת נכנס לדף רק כטקסט ("textContent"), אף פעם לא כ־"HTML". לוג או פנייה הם טקסט מבחוץ, ושורה עם "<script>" לא תרוץ.
+   - "app/main.py": "StaticFiles" ב־"/ui" והפניה מ־"/".
+   - "tests/test_ui.py": "7" בדיקות. הקבצים מוגשים, הדף טוען את ה־"script" וה־"style", אין "innerHTML" בקוד, וה־"UI" לא פונה ישירות לשירותים אחרים. סה"כ "122" ב־"cases".
+   - בדיקה ידנית: הרצתי את "Telemetry", "Cases" והסימולטור מקומית עם "uvicorn", ועברתי על כל ה־"UI" בדפדפן "headless" ("Playwright", הותקן זמנית מחוץ לפרויקט). נבדקו: התחברות שגויה ונכונה, תור, דף "case", מעבר סטטוסים, "Resolve" בלי הערה (שגיאה ברורה), צופה לוגים עם קפיצה לשורה, הרצת תרחיש, "duplicate" ("Telemetry" ענה "200"), ויציאה.
+   למה: זה ה־"UI" שסעיף "4" ב־"spec" מתאר, והמפעיל עובד דרכו בדמו. ה־"UI" עובד רק מול "Cases", כי רק הוא חשוף החוצה.

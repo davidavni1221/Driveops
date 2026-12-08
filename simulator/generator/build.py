@@ -58,8 +58,15 @@ class _Context:
 
 
 def generate(
-    scenario: Scenario, seed: int, *, lines: int = DEFAULT_LINES, station_id: str = "S1"
+    scenario: Scenario,
+    seed: int,
+    *,
+    lines: int = DEFAULT_LINES,
+    station_id: str = "S1",
+    disk_id: str | None = None,
 ) -> GeneratedRun:
+    """disk_id: defaults to the scenario's; background runs pass their own."""
+    disk_id = disk_id or scenario.disk_id
     # A string seed is hashed the same way on every run and machine.
     rng = random.Random(f"{scenario.name}:{seed}")
     now = BASE_TIME + timedelta(minutes=rng.randrange(600))
@@ -68,14 +75,14 @@ def generate(
     mismatch = scenario.plan("UPLOAD").checksum_mismatch
     upload_checksum = f"sha256:{rng.getrandbits(64):016x}" if mismatch else copy_checksum
     manifest = _manifest(scenario.plan("COPY"), rng)
-    ctx = _Context(station_id, scenario.disk_id, copy_checksum, upload_checksum, manifest)
+    ctx = _Context(station_id, disk_id, copy_checksum, upload_checksum, manifest)
 
     run = GeneratedRun(
         scenario=scenario.name,
         seed=seed,
         run_id=f"run-{scenario.name}-{seed}",
         station_id=station_id,
-        disk_id=scenario.disk_id,
+        disk_id=disk_id,
         bytes_total=ctx.total_bytes,
         logs={stage: [] for stage in STAGES},
     )

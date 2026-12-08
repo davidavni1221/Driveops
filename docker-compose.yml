@@ -38,6 +38,10 @@ services:
     build:
       context: .
       dockerfile: services/cases/Dockerfile
+    environment:
+      CASES_DB_PATH: /data/cases.db
+      TELEMETRY_URL: http://telemetry:8000
+      SIMULATOR_URL: http://simulator:8000
     ports:
       - "8000:8000"
     volumes:
@@ -46,6 +50,19 @@ services:
       telemetry:
         condition: service_healthy
       analyzer:
+        condition: service_healthy
+
+  # Replaces stations and teams (spec §2). Internal only: the UI reaches it via Cases.
+  simulator:
+    <<: *service
+    build:
+      context: .
+      dockerfile: simulator/Dockerfile
+    environment:
+      TELEMETRY_URL: http://telemetry:8000
+      CASES_URL: http://cases:8000
+    depends_on:
+      cases:
         condition: service_healthy
 
 # Named volumes keep the SQLite files across restarts and redeploys.
