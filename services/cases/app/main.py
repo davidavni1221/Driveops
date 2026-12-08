@@ -3,8 +3,11 @@
 import asyncio
 import logging
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI
+from fastapi.responses import RedirectResponse
+from fastapi.staticfiles import StaticFiles
 
 from app import db
 from app.api import router
@@ -17,6 +20,7 @@ from shared.logging_config import configure_logging
 from shared.request_id import RequestIdMiddleware
 
 SERVICE = "cases"
+STATIC = Path(__file__).parent / "static"
 logger = logging.getLogger(__name__)
 
 
@@ -65,6 +69,13 @@ def create_app(
     @app.get("/health")
     def health() -> dict:
         return {"status": "ok", "service": SERVICE}
+
+    # The UI: static files, no build step. They hold no data; every API call needs a login.
+    app.mount("/ui", StaticFiles(directory=STATIC, html=True), name="ui")
+
+    @app.get("/", include_in_schema=False)
+    def home() -> RedirectResponse:
+        return RedirectResponse("/ui/")
 
     return app
 
