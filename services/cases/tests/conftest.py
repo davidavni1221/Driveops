@@ -80,12 +80,51 @@ def telemetry():
     return FakeTelemetry()
 
 
+STATION_TOKEN = "test-station-token"
+
+
+def make_settings(tmp_path, **changes) -> Settings:
+    fields = {
+        "db_path": str(tmp_path / "cases.db"),
+        "run_workers": False,
+        "demo_users": "dana:pw-dana,yossi:pw-yossi",
+        "session_secret": "test-secret",
+        "station_token": STATION_TOKEN,
+    }
+    return Settings(**(fields | changes))
+
+
+def login(client: TestClient, user: str = "dana") -> None:
+    """Log in; the TestClient keeps the cookie for the next requests, like a browser."""
+    response = client.post("/auth/login", json={"username": user, "password": f"pw-{user}"})
+    assert response.status_code == 200, response.text
+
+
 @pytest.fixture
-def client(tmp_path, clock, telemetry):
-    settings = Settings(db_path=str(tmp_path / "cases.db"), run_workers=False)
-    app = create_app(settings, clock=clock, telemetry=telemetry.client())
+def settings_with(tmp_path):
+    """Test settings with some fields changed: settings_with(session_secret="")."""
+    return lambda **changes: make_settings(tmp_path, **changes)
+
+
+@pytest.fixture
+def station():
+    """Headers of the simulator calling with the station token."""
+    return {"Authorization": f"Bearer {STATION_TOKEN}"}
+
+
+@pytest.fixture
+def anonymous(tmp_path, clock, telemetry):
+    """A client that has not logged in."""
+    app = create_app(make_settings(tmp_path), clock=clock, telemetry=telemetry.client())
     with TestClient(app) as test_client:
         yield test_client
+
+
+@pytest.fixture
+def client(anonymous):
+    """A client logged in as dana."""
+    login(anonymous)
+    return anonymous
 
 
 @pytest.fixture

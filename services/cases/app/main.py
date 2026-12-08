@@ -10,6 +10,7 @@ from app import db
 from app.api import router
 from app.config import Settings
 from app.consumer import Receiver, SqsReceiver, consumer_loop
+from app.simulator_client import SimulatorClient
 from app.telemetry_client import TelemetryClient
 from shared.errors import install_error_handlers
 from shared.logging_config import configure_logging
@@ -24,11 +25,13 @@ def create_app(
     clock: db.Clock = db.utc_now,
     telemetry: TelemetryClient | None = None,
     receiver: Receiver | None = None,
+    simulator: SimulatorClient | None = None,
 ) -> FastAPI:
     """Build the app. Tests pass their own settings (a temporary database), a fake clock,
-    a Telemetry client that answers without a real server and a fake SQS receiver."""
+    Telemetry/simulator clients that answer without real servers and a fake SQS receiver."""
     settings = settings or Settings.from_env()
     telemetry = telemetry or TelemetryClient(settings.telemetry_url)
+    simulator = simulator or SimulatorClient(settings.simulator_url)
     if receiver is None and settings.sqs_queue_url:
         receiver = SqsReceiver(
             settings.sqs_queue_url, settings.aws_region, settings.sqs_wait_seconds
@@ -48,11 +51,13 @@ def create_app(
             task.cancel()
         await asyncio.gather(*workers, return_exceptions=True)
         telemetry.close()
+        simulator.close()
 
     app = FastAPI(title="Cases", lifespan=lifespan)
     app.state.settings = settings
     app.state.clock = clock
     app.state.telemetry = telemetry
+    app.state.simulator = simulator
     app.add_middleware(RequestIdMiddleware)
     install_error_handlers(app)
     app.include_router(router)

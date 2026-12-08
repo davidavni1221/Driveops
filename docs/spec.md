@@ -75,7 +75,7 @@ flowchart LR
 | Service | Responsibility | Owns | Main REST |
 |---|---|---|---|
 | **Telemetry** | Ingest events and logs, run state, stall detection, publish alerts | stations, runs, events, log_lines, outbox | `POST /runs` · `POST /runs/{id}/events` · `POST /runs/{id}/logs` · `GET /runs?disk_id=` · `GET /runs/{id}/context` · `GET /runs/{id}/logs?stage=&from=&to=` |
-| **Cases** | Alert + ticket queue, case handling, history, UI | cases, case_actions | `POST /cases` · `GET /cases` · `GET /cases/{id}` · `PATCH /cases/{id}` · `POST /cases/{id}/investigate` |
+| **Cases** | Alert + ticket queue, case handling, history, UI | cases, case_actions | `POST /cases` · `GET /cases` · `GET /cases/{id}` · `PATCH /cases/{id}` · `POST /cases/{id}/investigate` · `POST /auth/login` · `/simulator/*` (panel proxy) |
 | **Analyzer** | Log extraction, runbook retrieval, LLM call, validation, tracing | runbooks, analyses | `POST /analyses` · `GET /analyses/{id}` |
 | Simulator (tool) | Generates logs from scenario files; sends events, logs, tickets | scenario files | `POST /scenarios/{name}/start` |
 
@@ -98,7 +98,7 @@ No service reads another's database. Log line: `2026-12-12T10:15:02.123Z WARN [u
 - **DLQ** after 5 failed receives [3].
 - **Timeouts:** Cases → Telemetry 3 s · Cases → Analyzer 30 s · Analyzer → LLM 20 s. A failed dependency shows "unavailable", never empty data.
 
-**Errors:** `{"error": {"code", "message", "request_id", "retryable"}}` · 422 invalid input · 401 missing/wrong station token · 404 not found · 409 illegal transition or same ID with different content · 503 dependency down · identical duplicate → 200, no change.
+**Errors:** `{"error": {"code", "message", "request_id", "retryable"}}` · 422 invalid input · 401 no login / missing or wrong station token · 404 not found · 409 illegal transition or same ID with different content · 503 dependency down · identical duplicate → 200, no change.
 
 ## 6. AI: log investigation
 1. **Extraction (code, no AI):** fact sheet (files/bytes per sensor from the COPY manifest, checksum per stage, time gaps, `completed` yes/no) + excerpts (WARN/ERROR ±3 lines, last 20 lines of an incomplete log), max ~200 numbered lines.

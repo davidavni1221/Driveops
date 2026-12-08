@@ -55,6 +55,8 @@ jobs:
         run: |
           echo "STATION_TOKEN=ci-token" > .env
           echo "SIM_EVENT_SECONDS=0.01" >> .env
+          echo "DEMO_USERS=ci:ci-pass" >> .env
+          echo "SESSION_SECRET=ci-session-secret" >> .env
       - name: Build and start
         # --wait: return only when every healthcheck passes (fails otherwise).
         run: docker compose up -d --build --wait --wait-timeout 90
@@ -101,33 +103,44 @@ jobs:
           print("token check ok")
           EOF
       - name: End to end - a ticket scenario through all services
-        # simulator → Telemetry (run, events, logs) → simulator opens a ticket in Cases
+        # Like the UI: log in to Cases, start the scenario through the Cases simulator panel
+        # → simulator → Telemetry (run, events, logs) → simulator opens a ticket in Cases
         # → Cases links it to the run → the case page shows the run as READY.
         run: |
           docker compose exec -T cases python - <<'EOF'
-          import json, time, urllib.request
+          import json, time, urllib.error, urllib.request
+          from http.cookiejar import CookieJar
 
-          def call(url, body=None):
+          browser = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(CookieJar()))
+          cases = "http://localhost:8000"
+
+          def call(path, body=None):
               data = json.dumps(body).encode() if body is not None else None
               request = urllib.request.Request(
-                  url, data, {"Content-Type": "application/json"},
+                  cases + path, data, {"Content-Type": "application/json"},
                   method="POST" if data else "GET",
               )
-              return json.load(urllib.request.urlopen(request, timeout=10))
+              return json.load(browser.open(request, timeout=10))
 
-          sim = "http://simulator:8000"
-          [started] = call(f"{sim}/scenarios/rear_cam_missing/start", {"seed": 1, "lines": 300})
+          try:
+              call("/cases")
+              raise SystemExit("cases answered without a login")
+          except urllib.error.HTTPError as error:
+              assert error.code == 401, error.code
+
+          call("/auth/login", {"username": "ci", "password": "ci-pass"})
+          [started] = call("/simulator/scenarios/rear_cam_missing/start", {"seed": 1, "lines": 300})
           run_id = started["run_id"]
           for _ in range(120):
-              state = call(f"{sim}/simulations/{run_id}")
+              [state] = [s for s in call("/simulator/simulations") if s["run_id"] == run_id]
               if state["state"] != "running":
                   break
               time.sleep(0.5)
           assert state["state"] == "done", state
 
-          [case] = call("http://localhost:8000/cases?type=TICKET")
+          [case] = call("/cases?type=TICKET")
           assert case["run_id"] == run_id, case
-          page = call(f"http://localhost:8000/cases/{case['case_id']}")
+          page = call(f"/cases/{case['case_id']}")
           assert page["run_data"] == "ok", page["run_data"]
           assert page["run_context"]["run"]["status"] == "READY"
           print("end to end ok:", run_id, "→ case", case["case_id"])

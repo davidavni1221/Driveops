@@ -2,7 +2,8 @@ import pytest
 
 
 def patch(client, case_id: int, user: str = "dana", **body):
-    return client.patch(f"/cases/{case_id}", json=body, headers={"X-Demo-User": user})
+    client.post("/auth/login", json={"username": user, "password": f"pw-{user}"})
+    return client.patch(f"/cases/{case_id}", json=body)
 
 
 def test_new_case_is_open_and_unassigned(client, new_case):

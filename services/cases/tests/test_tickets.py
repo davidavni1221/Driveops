@@ -6,7 +6,7 @@ TICKET = {
 
 
 def open_ticket(client, **changes):
-    return client.post("/cases", json=TICKET | changes, headers={"X-Demo-User": "sim-di"})
+    return client.post("/cases", json=TICKET | changes)
 
 
 def test_ticket_is_linked_to_the_disk_run(client, telemetry):
@@ -62,7 +62,7 @@ def test_disk_with_no_run_yet(client):
 
 
 def test_request_id_is_forwarded_to_telemetry(client, telemetry):
-    client.post("/cases", json=TICKET, headers={"X-Request-ID": "req-42", "X-Demo-User": "sim-di"})
+    client.post("/cases", json=TICKET, headers={"X-Request-ID": "req-42"})
     [request] = telemetry.requests
     assert request.headers["X-Request-ID"] == "req-42"
     assert request.url.path == "/runs"
@@ -71,7 +71,7 @@ def test_request_id_is_forwarded_to_telemetry(client, telemetry):
 
 def test_who_opened_it_is_recorded(client):
     case = open_ticket(client).json()
-    assert case["actions"][0]["user"] == "sim-di"
+    assert case["actions"][0]["user"] == "dana"
 
 
 def test_invalid_ticket_is_rejected(client):

@@ -1,12 +1,24 @@
-"""Cases REST endpoints (spec §4)."""
+"""Cases REST endpoints (spec §4), the demo login and the simulator panel proxy."""
 
 import sqlite3
 from collections.abc import Iterator
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, Header, Query, Request
+from fastapi import APIRouter, Body, Depends, Path, Query, Request, Response
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, Field
 
 from app import db
+from app.auth import (
+    COOKIE,
+    SESSION_SECONDS,
+    AuthNotConfiguredError,
+    check_password,
+    current_user,
+    make_session,
+    now_of,
+    user_or_station,
+)
 from app.cases import update_case
 from app.models import (
     Case,
@@ -19,9 +31,11 @@ from app.models import (
     Team,
     TicketCreate,
 )
+from app.simulator_client import SimulatorClient
 from app.telemetry_client import TelemetryClient
 from app.tickets import open_ticket, retry_link
 from app.views import case_logs, case_view, list_cases
+from shared.errors import UnauthorizedError
 
 router = APIRouter()
 
@@ -34,33 +48,76 @@ def get_clock(request: Request) -> db.Clock:
     return request.app.state.clock
 
 
-def get_user(x_demo_user: Annotated[str, Header()] = "operator") -> str:
-    # TEMPORARY (step 1-5): who is acting. Step 6 replaces this with the login cookie,
-    # before this branch is merged.
-    return x_demo_user
-
-
 def get_telemetry(request: Request) -> TelemetryClient:
     return request.app.state.telemetry
 
 
+def get_simulator(request: Request) -> SimulatorClient:
+    return request.app.state.simulator
+
+
 Conn = Annotated[sqlite3.Connection, Depends(get_conn)]
 Telemetry = Annotated[TelemetryClient, Depends(get_telemetry)]
+Simulator = Annotated[SimulatorClient, Depends(get_simulator)]
 Clock = Annotated[db.Clock, Depends(get_clock)]
-User = Annotated[str, Depends(get_user)]
+User = Annotated[str, Depends(current_user)]
+UserOrStation = Annotated[str, Depends(user_or_station)]
+
+
+# --- demo login (spec §8) ---------------------------------------------------------
+
+
+class Login(BaseModel):
+    username: str = Field(min_length=1, max_length=50)
+    password: str = Field(min_length=1, max_length=200)
+
+
+@router.post("/auth/login")
+def login(body: Login, request: Request, response: Response) -> dict:
+    """Check the user against DEMO_USERS and set the signed session cookie."""
+    settings = request.app.state.settings
+    if not settings.session_secret or not settings.users:
+        raise AuthNotConfiguredError("DEMO_USERS / SESSION_SECRET are not configured")
+    if not check_password(settings.users, body.username, body.password):
+        raise UnauthorizedError("wrong user name or password", code="INVALID_LOGIN")
+    response.set_cookie(
+        COOKIE,
+        make_session(body.username, now_of(request), settings.session_secret),
+        max_age=SESSION_SECONDS,
+        httponly=True,
+        samesite="lax",
+        secure=settings.cookie_secure,
+    )
+    return {"user": body.username}
+
+
+@router.post("/auth/logout")
+def logout(response: Response) -> dict:
+    response.delete_cookie(COOKIE)
+    return {"user": None}
+
+
+@router.get("/auth/me")
+def me(user: User) -> dict:
+    return {"user": user}
+
+
+# --- cases ------------------------------------------------------------------------
 
 
 @router.post("/cases", status_code=201)
 def create_ticket(
-    body: TicketCreate, conn: Conn, clock: Clock, user: User, telemetry: Telemetry
+    body: TicketCreate, conn: Conn, clock: Clock, user: UserOrStation, telemetry: Telemetry
 ) -> CaseDetail:
-    """Open a ticket. Saved even when Telemetry is down (then without a run)."""
+    """Open a ticket: a logged-in user, or the simulator with the station token.
+    Saved even when Telemetry is down (then without a run)."""
     return open_ticket(conn, body, telemetry, user, clock())
 
 
 @router.get("/cases")
 def queue(
     conn: Conn,
+    _user: User,
     type: CaseType | None = None,
     status: Status | None = None,
     station_id: Id | None = None,
@@ -72,7 +129,9 @@ def queue(
 
 
 @router.get("/cases/{case_id}")
-def read_case(case_id: int, conn: Conn, clock: Clock, telemetry: Telemetry) -> CaseView:
+def read_case(
+    case_id: int, conn: Conn, clock: Clock, telemetry: Telemetry, _user: User
+) -> CaseView:
     """The case page: case + history + run data (or run_data="unavailable")."""
     retry_link(conn, case_id, telemetry, clock())
     return case_view(conn, case_id, telemetry)
@@ -83,6 +142,7 @@ def read_case_logs(
     case_id: int,
     conn: Conn,
     telemetry: Telemetry,
+    _user: User,
     stage: Literal["COPY", "UPLOAD", "PIPELINE"],
     from_line: Annotated[int, Query(alias="from", ge=1)] = 1,
     to_line: Annotated[int | None, Query(alias="to", ge=1)] = None,
@@ -95,3 +155,40 @@ def read_case_logs(
 def patch_case(case_id: int, body: CasePatch, conn: Conn, clock: Clock, user: User) -> CaseDetail:
     """Investigate, assign, reassign, add a note or resolve. Illegal moves → 409."""
     return update_case(conn, case_id, body, user, clock())
+
+
+# --- simulator panel: Cases forwards to the internal simulator ----------------------
+
+ScenarioName = Annotated[str, Path(pattern=r"^[a-z0-9_]+$")]
+RunId = Annotated[str, Path(pattern=r"^[A-Za-z0-9_-]+$")]
+
+
+def _forward(simulator: SimulatorClient, method: str, path: str, body=None) -> JSONResponse:
+    status, data = simulator.forward(method, path, body)
+    return JSONResponse(data, status_code=status)
+
+
+@router.get("/simulator/scenarios")
+def sim_scenarios(simulator: Simulator, _user: User) -> JSONResponse:
+    return _forward(simulator, "GET", "/scenarios")
+
+
+@router.post("/simulator/scenarios/{name}/start")
+def sim_start(
+    name: ScenarioName,
+    simulator: Simulator,
+    _user: User,
+    body: Annotated[dict | None, Body()] = None,
+) -> JSONResponse:
+    """The simulator checks the body itself; its 404/409/422 come back unchanged."""
+    return _forward(simulator, "POST", f"/scenarios/{name}/start", body)
+
+
+@router.get("/simulator/simulations")
+def sim_list(simulator: Simulator, _user: User) -> JSONResponse:
+    return _forward(simulator, "GET", "/simulations")
+
+
+@router.post("/simulator/simulations/{run_id}/duplicate")
+def sim_duplicate(run_id: RunId, simulator: Simulator, _user: User) -> JSONResponse:
+    return _forward(simulator, "POST", f"/simulations/{run_id}/duplicate")

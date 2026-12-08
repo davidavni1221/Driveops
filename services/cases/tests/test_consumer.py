@@ -105,16 +105,9 @@ def test_repeat_while_open_is_added_to_history(client, handle):
 def test_recurrence_reopens_a_resolved_case(client, handle):
     handle(alert())
     case_id = all_cases(client)[0]["case_id"]
-    headers = {"X-Demo-User": "dana"}
-    client.patch(f"/cases/{case_id}", json={"status": "INVESTIGATING"}, headers=headers)
-    client.patch(
-        f"/cases/{case_id}",
-        json={"status": "ASSIGNED", "owner_team": "Station Support"},
-        headers=headers,
-    )
-    client.patch(
-        f"/cases/{case_id}", json={"status": "RESOLVED", "note": "reseated"}, headers=headers
-    )
+    client.patch(f"/cases/{case_id}", json={"status": "INVESTIGATING"})
+    client.patch(f"/cases/{case_id}", json={"status": "ASSIGNED", "owner_team": "Station Support"})
+    client.patch(f"/cases/{case_id}", json={"status": "RESOLVED", "note": "reseated"})
 
     assert handle(alert(message_id="run-1-0099")) == "reopened"
     [case] = all_cases(client)
