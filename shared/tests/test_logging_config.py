@@ -2,6 +2,7 @@ import io
 import json
 import logging
 
+import httpx
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -73,3 +74,16 @@ def test_request_id_inside_a_request(stream):
     TestClient(app).get("/ok", headers={HEADER: "req-9"})
     entry = next(e for e in lines(stream) if e["message"] == "inside")
     assert entry["request_id"] == "req-9"
+
+
+def test_outgoing_http_requests_are_not_logged(stream):
+    """httpx writes a line per request; the service it calls logs that request already."""
+    client = httpx.Client(transport=httpx.MockTransport(lambda request: httpx.Response(200)))
+    client.get("http://localhost:8003/simulations")
+    assert lines(stream) == []
+
+
+def test_httpx_warnings_still_show(stream):
+    logging.getLogger("httpx").warning("something went wrong")
+    [entry] = lines(stream)
+    assert entry["level"] == "WARNING"
