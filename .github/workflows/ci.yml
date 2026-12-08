@@ -40,6 +40,10 @@ jobs:
           if [ -f "${{ matrix.folder }}/requirements.txt" ]; then
             pip install -r "${{ matrix.folder }}/requirements.txt"
           fi
+          # Test-only extras of a folder (e.g. the analyzer uses the simulator's scenarios).
+          if [ -f "${{ matrix.folder }}/requirements-dev.txt" ]; then
+            pip install -r "${{ matrix.folder }}/requirements-dev.txt"
+          fi
       # Each folder runs alone: every service has its own "app" package.
       - name: Run tests
         working-directory: ${{ matrix.folder }}
