@@ -8,7 +8,7 @@ can show "run data unavailable" instead of an empty result (spec §5).
 
 import httpx
 
-from shared.errors import DependencyUnavailableError, NotFoundError
+from shared.errors import DependencyUnavailableError, InvalidInputError, NotFoundError
 from shared.request_id import outgoing_headers
 
 TIMEOUT_SECONDS = 3
@@ -31,6 +31,12 @@ class TelemetryClient:
             ) from exc
         if response.status_code == 404:
             raise NotFoundError(f"telemetry: {path} not found", code="RUN_NOT_FOUND")
+        if response.status_code == 422:
+            # Our request was wrong (e.g. a bad line range): pass Telemetry's reason on.
+            error = response.json().get("error", {})
+            raise InvalidInputError(
+                error.get("message", "invalid request"), code=error.get("code", "INVALID_INPUT")
+            )
         if response.status_code >= 400:
             raise DependencyUnavailableError(
                 f"telemetry answered {response.status_code}", code="TELEMETRY_UNAVAILABLE"
@@ -40,3 +46,13 @@ class TelemetryClient:
     def find_runs(self, disk_id: str) -> list[dict]:
         """Runs of one disk, newest first (a retry of the same disk is a new run)."""
         return self._get("/runs", {"disk_id": disk_id})
+
+    def context(self, run_id: str) -> dict:
+        """The run, its events and log line counts per stage."""
+        return self._get(f"/runs/{run_id}/context")
+
+    def logs(self, run_id: str, stage: str, from_line: int, to_line: int | None) -> dict:
+        params = {"stage": stage, "from": from_line}
+        if to_line is not None:
+            params["to"] = to_line
+        return self._get(f"/runs/{run_id}/logs", params)

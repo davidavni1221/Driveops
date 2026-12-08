@@ -39,18 +39,37 @@ class FakeTelemetry:
         self.runs: dict[str, list[dict]] = {}  # disk_id → runs, newest first
         self.down = False
         self.requests: list[httpx.Request] = []
+        self.logs: dict[str, dict[str, list[str]]] = {}  # run_id → stage → lines
 
     def handle(self, request: httpx.Request) -> httpx.Response:
         self.requests.append(request)
         if self.down:
             raise httpx.ConnectError("connection refused", request=request)
-        if request.url.path == "/runs":
-            return httpx.Response(200, json=self.runs.get(request.url.params["disk_id"], []))
+        path, params = request.url.path, request.url.params
+        if path == "/runs":
+            return httpx.Response(200, json=self.runs.get(params["disk_id"], []))
+        parts = path.strip("/").split("/")  # runs/<id>/context | runs/<id>/logs
+        if len(parts) == 3 and parts[1] in self.logs:
+            if parts[2] == "context":
+                return httpx.Response(200, json={"run": {"run_id": parts[1]}, "events": []})
+            if parts[2] == "logs":
+                if params["stage"] == "BAD":
+                    error = {"code": "INVALID_RANGE", "message": "'to' is before 'from'"}
+                    return httpx.Response(422, json={"error": error})
+                lines = self.logs[parts[1]].get(params["stage"], [])
+                first, last = int(params["from"]), int(params.get("to", len(lines)))
+                page = [
+                    {"line_no": n, "text": lines[n - 1]}
+                    for n in range(first, last + 1)
+                    if n <= len(lines)
+                ]
+                return httpx.Response(200, json={"total_lines": len(lines), "lines": page})
         return httpx.Response(404, json={"error": {"code": "NOT_FOUND"}})
 
     def add_run(self, disk_id: str, run_id: str, station_id: str = "S2") -> None:
         run = {"run_id": run_id, "station_id": station_id, "disk_id": disk_id}
         self.runs.setdefault(disk_id, []).insert(0, run)
+        self.logs.setdefault(run_id, {})
 
     def client(self) -> TelemetryClient:
         return TelemetryClient("http://telemetry", transport=httpx.MockTransport(self.handle))

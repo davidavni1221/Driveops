@@ -215,3 +215,13 @@
    - "tests/test_consumer.py": "10" בדיקות. "FakeReceiver" מתנהג כמו תור "SQS": הודעה נשארת עד שמוחקים אותה. נבדקים פתיחה, כפילות, חזרה, פתיחה מחדש, הודעה שבורה, מחיקה שנכשלה, וה־"Stubber" של "boto3". סה"כ "65" ב־"cases".
    למה: זה הצד השני של ה־"outbox" (ה־"idempotent consumer" בסעיף "5" ב־"spec"). "SQS Standard" יכול למסור הודעה פעמיים, וה־"publisher" שולח "at-least-once". לכן ה־"consumer" חייב לזהות כפילויות, והמחיקה חייבת להיות אחרי השמירה: אם השירות קורס בין השניים, ההודעה חוזרת ומזוהה ככפולה, ולא נוצר "case" שני.
    בדיקת "mutation": ביטלתי זמנית את זיהוי הכפילויות, ושתי בדיקות נכשלו. החזרתי.
+
+28. צעד "4" מתוך "6": "API" לקריאה, בשביל ה־"UI".
+   - "services/cases/app/views.py" (חדש):
+     · "GET /cases": תור ה־"cases" (FR4), מהפעילות האחרונה לישנה, עם סינון לפי "type", "status", "station_id", "owner_team" (כולל "UNASSIGNED" ל־"cases" בלי צוות). ערך סינון לא מוכר מחזיר "422".
+     · "GET /cases/{id}": ה־"case", ההיסטוריה, ונתוני הריצה מ־"Telemetry" ("run_context"). השדה "run_data" אומר מה מצב הנתונים: "ok", "no_run" (פנייה שעוד לא קושרה), "not_found", או "unavailable" (כש־"Telemetry" לא זמין). במקרה האחרון הדף עדיין עובד.
+     · "GET /cases/{id}/logs?stage=&from=&to=": "proxy" ללוגים של הריצה ב־"Telemetry".
+   - "app/telemetry_client.py": "context" ו־"logs". תשובת "422" מ־"Telemetry" עוברת הלאה כ־"422" עם הסיבה שלה, ולא הופכת ל־"503" מטעה.
+   - "app/models.py": "CaseView". "tests/conftest.py": "FakeTelemetry" עונה גם על "context" ולוגים. "tests/test_read_api.py": "19" בדיקות. סה"כ "84" ב־"cases".
+   למה: רק "Cases" חשוף החוצה (סעיף "8" ב־"spec"), אז ה־"UI" קורא דרכו גם את נתוני הריצה וגם את הלוגים. סעיף "5" ב־"spec" דורש שכש־"Telemetry" לא זמין, יוצג "unavailable" ולא רשימה ריקה. לכן דף ה־"case" מחזיר "200" עם "run_data: unavailable", וצפייה בלוג מחזירה "503" ברור.
+   טעות בדרך: כתבתי בדיקה שלא בדקה כלום (תנאי "if False"). תפסתי את זה לפני ה־"commit" והחלפתי אותה בבדיקה אמיתית.

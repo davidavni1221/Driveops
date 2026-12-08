@@ -69,6 +69,14 @@ class CaseDetail(Case):
     actions: list[CaseAction]
 
 
+class CaseView(CaseDetail):
+    """The case page: the case, its history, and the run as Telemetry sees it now."""
+
+    # ok · no_run (ticket not linked yet) · not_found · unavailable (Telemetry down)
+    run_data: Literal["ok", "no_run", "not_found", "unavailable"]
+    run_context: dict | None  # Telemetry's GET /runs/{id}/context, when run_data is ok
+
+
 class AlertMessage(BaseModel):
     """What Telemetry's outbox publishes to SQS (services/telemetry/app/events.py)."""
 
