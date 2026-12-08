@@ -62,3 +62,8 @@ def configure_logging(service: str, level: str | None = None, stream: TextIO | N
         uvicorn_logger = logging.getLogger(name)
         uvicorn_logger.handlers = []
         uvicorn_logger.propagate = True
+
+    # httpx logs every outgoing request at INFO. The receiving service already logs each
+    # request (with the same X-Request-ID), so these lines are only noise. Errors still show.
+    for name in ("httpx", "httpcore"):
+        logging.getLogger(name).setLevel(logging.WARNING)
