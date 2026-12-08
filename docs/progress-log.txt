@@ -205,3 +205,13 @@
    - "app/models.py": "TicketCreate". "app/config.py", "docker-compose.yml": "TELEMETRY_URL". "requirements.txt": "httpx".
    - "tests/conftest.py": "FakeTelemetry" עונה כמו "Telemetry" דרך "httpx.MockTransport", בלי שרת אמיתי. כך גם הלקוח האמיתי נבדק. "tests/test_tickets.py" ("8") ו־"tests/test_telemetry_client.py" ("6"). סה"כ "55" ב־"cases".
    למה: פנייה של צוות היא בקשה של בן אדם, ואסור שתלך לאיבוד רק כי שירות אחר לא זמין באותו רגע. הקריאה ל־"Telemetry" לא נעשית בתוך הטרנזקציה, כדי ששירות איטי לא יחזיק את המנעול של מסד הנתונים.
+
+27. צעד "3" מתוך "6": ה־"SQS consumer" ("services/cases/app/consumer.py", חדש).
+   - "handle_alert": בטרנזקציה אחת: אם ה־"message_id" כבר טופל, לא עושים כלום. אחרת: אם אין "case" ל־"run_id + stage + error_code", פותחים "case" חדש מסוג "ALERT" ("OPEN", בלי צוות). אם ה־"case" במצב "RESOLVED", פותחים אותו מחדש ("REOPENED", "OPEN", הצוות מתאפס, וההיסטוריה שומרת מי היה הבעלים). אם הוא עדיין פתוח, מוסיפים "ALERT_REPEATED" להיסטוריה. בכל מקרה רושמים את ה־"message_id" ב־"processed_messages".
+   - "process_batch": מקבל עד "10" הודעות, מטפל בכל אחת, ומוחק אותה מ־"SQS" רק אחרי שהטרנזקציה נשמרה. הודעה שבורה לא נמחקת, ואחרי "5" ניסיונות "SQS" מעביר אותה ל־"DLQ". הודעה שבורה אחת לא עוצרת את האחרות.
+   - "SqsReceiver": "boto3" עם "long polling" ("WaitTimeSeconds"), כדי לא לשאול את "SQS" שוב ושוב כשאין הודעות.
+   - "consumer_loop": "worker" ברקע. רץ רק כש־"SQS_QUEUE_URL" מוגדר.
+   - "app/models.py": "AlertMessage", בדיוק הצורה ש־"Telemetry" שולח. "app/config.py": "SQS_QUEUE_URL", "AWS_REGION", "sqs_wait_seconds". "app/main.py": "create_app" מקבל גם "receiver". "requirements.txt": "boto3".
+   - "tests/test_consumer.py": "10" בדיקות. "FakeReceiver" מתנהג כמו תור "SQS": הודעה נשארת עד שמוחקים אותה. נבדקים פתיחה, כפילות, חזרה, פתיחה מחדש, הודעה שבורה, מחיקה שנכשלה, וה־"Stubber" של "boto3". סה"כ "65" ב־"cases".
+   למה: זה הצד השני של ה־"outbox" (ה־"idempotent consumer" בסעיף "5" ב־"spec"). "SQS Standard" יכול למסור הודעה פעמיים, וה־"publisher" שולח "at-least-once". לכן ה־"consumer" חייב לזהות כפילויות, והמחיקה חייבת להיות אחרי השמירה: אם השירות קורס בין השניים, ההודעה חוזרת ומזוהה ככפולה, ולא נוצר "case" שני.
+   בדיקת "mutation": ביטלתי זמנית את זיהוי הכפילויות, ושתי בדיקות נכשלו. החזרתי.

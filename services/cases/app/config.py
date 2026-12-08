@@ -12,10 +12,17 @@ class Settings:
     run_workers: bool = True
     # Telemetry's internal address. In docker-compose: http://telemetry:8000.
     telemetry_url: str = "http://localhost:8001"
+    # SQS consumer. No queue URL → the consumer doesn't run (local runs without AWS).
+    sqs_queue_url: str | None = None
+    aws_region: str | None = None
+    # Long polling: SQS holds the request open up to this long waiting for a message.
+    sqs_wait_seconds: int = 10
 
     @classmethod
     def from_env(cls) -> "Settings":
         return cls(
             db_path=os.getenv("CASES_DB_PATH", cls.db_path),
             telemetry_url=os.getenv("TELEMETRY_URL", cls.telemetry_url),
+            sqs_queue_url=os.getenv("SQS_QUEUE_URL") or None,
+            aws_region=os.getenv("AWS_REGION") or None,
         )

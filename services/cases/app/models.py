@@ -67,3 +67,18 @@ class Case(BaseModel):
 
 class CaseDetail(Case):
     actions: list[CaseAction]
+
+
+class AlertMessage(BaseModel):
+    """What Telemetry's outbox publishes to SQS (services/telemetry/app/events.py)."""
+
+    message_id: str = Field(min_length=1, max_length=200)
+    type: Literal["ALERT"]
+    alert_code: Id
+    run_id: Id
+    station_id: Id
+    disk_id: Id
+    stage: Literal["COPY", "UPLOAD", "PIPELINE"]
+    message: str = Field(default="", max_length=2000)
+    detected_at: str
+    details: dict = {}
