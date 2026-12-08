@@ -185,3 +185,16 @@
    - ".github/workflows/ci.yml": עבודת "docker" יוצרת ".env" עם "token" זמני, ובודקת מתוך הקונטיינר של "cases" ש־"Telemetry" מחזיר "401" בלי "token" או עם "token" שגוי, ו־"201" עם ה־"token" הנכון.
    - "docs/spec.md": נוסף "401" לרשימת השגיאות בסעיף "5" (חוק: שינוי בתכנון מעדכן את ה־"spec" באותו "PR").
    למה: ה־"spec" (סעיף "8") דורש "token" ל־"API" של התחנות. בלי זה, כל מי שמגיע לשירות יכול לשלוח אירועים ולוגים מזויפים ולפתוח תקלות.
+
+
+=== "08.12.2026" — שלב "4": "Cases" ו־"UI" ===
+
+25. פתחתי את הענף "feat/cases". צעד "1" מתוך "6": ה־"case" ומעברי הסטטוס.
+   - ריפקטור: "shared/sqlite.py" (חדש). העברתי לשם את הקוד הכללי של "SQLite" מ־"telemetry" ("connect", "write_transaction", השעון), כדי ש־"cases" ישתמש באותו קוד ולא בהעתק. "services/telemetry/app/db.py" משאיר רק את מה שייחודי לו. "89" הבדיקות של "telemetry" עוברות בלי שינוי, ונוספו "3" בדיקות ב־"shared/tests/test_sqlite.py".
+   - "services/cases/app/schema.sql": הטבלאות "cases", "case_actions" (ההיסטוריה) ו־"processed_messages" (לצעד "3"). "UNIQUE index" אוכף "case" אחד לכל "run_id + stage + error_code" בהתראות (FR2).
+   - "app/cases.py": חוקי הסטטוס. "OPEN → INVESTIGATING → ASSIGNED / RESOLVED", ו־"ASSIGNED → RESOLVED". שיוך דורש צוות, וסגירה דורשת הערה. שינוי צוות מותר רק ב־"ASSIGNED", והערה מותרת בכל סטטוס. "RESOLVED → OPEN" קורה רק כשהתראה חוזרת (צעד "3"), לא ידנית. כל פעולה נרשמת ב־"case_actions" עם משתמש וזמן.
+   - "app/api.py": "GET /cases/{id}", "PATCH /cases/{id}". המשתמש נלקח זמנית מהכותרת "X-Demo-User", עד ההתחברות בצעד "6".
+   - "app/models.py": "CasePatch", "Case", "CaseDetail". הצוותים: "Vehicle", "Station Support", "Infrastructure", "Data Engineering".
+   - "app/config.py", "app/db.py", "app/main.py" ("create_app"), "docker-compose.yml" ו־".env.example" ("CASES_DB_PATH").
+   - בדיקות: "tests/test_transitions.py" (כל זוג סטטוסים, "16" צירופים, בלי מסד נתונים) ו־"tests/test_cases_api.py". סה"כ "41" ב־"cases".
+   למה: זה הלב של עבודת המפעיל (סעיף "3" ב־"spec"). כשהחוקים כתובים בפונקציה אחת שלא תלויה במסד נתונים ("check_patch"), אפשר לבדוק את כל הצירופים בקלות. בדיקה אחת מוודאת ששינוי שנדחה לא משאיר שום שינוי ב־"case".

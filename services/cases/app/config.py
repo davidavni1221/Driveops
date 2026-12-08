@@ -1,0 +1,16 @@
+"""Settings from environment variables (see .env.example). Tests pass their own."""
+
+import os
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class Settings:
+    # In Docker this is /data/cases.db (a volume); locally a file in the current folder.
+    db_path: str = "cases.db"
+    # Background workers (the SQS consumer). Tests turn them off.
+    run_workers: bool = True
+
+    @classmethod
+    def from_env(cls) -> "Settings":
+        return cls(db_path=os.getenv("CASES_DB_PATH", cls.db_path))
