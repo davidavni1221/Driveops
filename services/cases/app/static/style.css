@@ -37,3 +37,8 @@ dt { color: #6b7580; }
 .log .WARN { background: #fff6dd; }
 .log .ERROR { background: #ffe4e4; }
 .log .hl { outline: 2px solid #1f6feb; }
+h3 { font-size: 14px; margin: 12px 0 4px; }
+ul { margin: 0; padding-left: 20px; }
+code { font: 12px ui-monospace, Menlo, Consolas, monospace; background: #f0f2f5; padding: 0 4px; border-radius: 3px; }
+.s-VALIDATED { background: #d7f2dc; } .s-REJECTED { background: #ffd6d6; }
+.s-VEHICLE, .s-COPY, .s-UPLOAD, .s-PIPELINE { background: #ffe2c2; } .s-UNKNOWN { background: #e6e9ed; }

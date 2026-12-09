@@ -197,3 +197,15 @@ def test_without_memory_no_ref_can_be_valid(client, world):
     analysis = client.post("/analyses", json=a_request(world)).json()
     assert analysis["status"] == "REJECTED"
     assert analysis["problems"] == ["past case 'H-001' was not given in <past_cases>"]
+
+
+def test_analyses_of_a_case_newest_first(client, world):
+    clock = iter([f"2026-12-12T1{h}:00:00.000+00:00" for h in range(3)])
+    client.app.state.clock = lambda: next(clock)
+    first = client.post("/analyses", json=a_request(world)).json()
+    client.post("/analyses", json=a_request(world, case_id="C-other"))
+    second = client.post("/analyses", json=a_request(world)).json()
+    listed = client.get("/analyses", params={"case_id": "C-7"}).json()
+    assert [a["id"] for a in listed] == [second["id"], first["id"]]
+    assert client.get("/analyses", params={"case_id": "C-none"}).json() == []
+    assert client.get("/analyses").status_code == 422

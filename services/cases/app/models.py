@@ -37,6 +37,18 @@ class CasePatch(BaseModel):
         return self
 
 
+class RememberIn(BaseModel):
+    """What the operator learned, for the incident memory (sent after resolving)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    failed_stage: Literal["VEHICLE", "COPY", "UPLOAD", "PIPELINE", "UNKNOWN"]
+    cause: str = Field(min_length=5, max_length=1000)
+    fix: str = Field(min_length=5, max_length=1000)
+    # Defaults to the case's owner team (set when it was assigned).
+    owner_team: Team | None = None
+
+
 class CaseAction(BaseModel):
     action_id: int
     type: str

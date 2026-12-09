@@ -273,10 +273,23 @@ def _save(conn: sqlite3.Connection, a: Analysis) -> None:
         )
 
 
+def list_analyses(conn: sqlite3.Connection, case_id: str, limit: int = 20) -> list[Analysis]:
+    """The investigations of one case, newest first."""
+    rows = conn.execute(
+        "SELECT * FROM analyses WHERE case_id = ? ORDER BY created_at DESC, rowid DESC LIMIT ?",
+        (case_id, limit),
+    ).fetchall()
+    return [_from_row(row) for row in rows]
+
+
 def get_analysis(conn: sqlite3.Connection, analysis_id: str) -> Analysis:
     row = conn.execute("SELECT * FROM analyses WHERE id = ?", (analysis_id,)).fetchone()
     if row is None:
         raise NotFoundError(f"analysis {analysis_id} not found", code="ANALYSIS_NOT_FOUND")
+    return _from_row(row)
+
+
+def _from_row(row: sqlite3.Row) -> Analysis:
     memory = json.loads(row["memory"])
     return Analysis(
         id=row["id"],

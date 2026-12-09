@@ -49,6 +49,7 @@ services:
       CASES_DB_PATH: /data/cases.db
       TELEMETRY_URL: http://telemetry:8000
       SIMULATOR_URL: http://simulator:8000
+      ANALYZER_URL: http://analyzer:8000
     ports:
       - "8000:8000"
     volumes:

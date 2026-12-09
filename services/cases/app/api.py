@@ -9,6 +9,8 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from app import db
+from app.ai import case_analyses, investigate_case, remember_case
+from app.analyzer_client import AnalyzerClient
 from app.auth import (
     COOKIE,
     SESSION_SECONDS,
@@ -27,6 +29,7 @@ from app.models import (
     CaseType,
     CaseView,
     Id,
+    RememberIn,
     Status,
     Team,
     TicketCreate,
@@ -56,9 +59,14 @@ def get_simulator(request: Request) -> SimulatorClient:
     return request.app.state.simulator
 
 
+def get_analyzer(request: Request) -> AnalyzerClient:
+    return request.app.state.analyzer
+
+
 Conn = Annotated[sqlite3.Connection, Depends(get_conn)]
 Telemetry = Annotated[TelemetryClient, Depends(get_telemetry)]
 Simulator = Annotated[SimulatorClient, Depends(get_simulator)]
+Analyzer = Annotated[AnalyzerClient, Depends(get_analyzer)]
 Clock = Annotated[db.Clock, Depends(get_clock)]
 User = Annotated[str, Depends(current_user)]
 UserOrStation = Annotated[str, Depends(user_or_station)]
@@ -155,6 +163,29 @@ def read_case_logs(
 def patch_case(case_id: int, body: CasePatch, conn: Conn, clock: Clock, user: User) -> CaseDetail:
     """Investigate, assign, reassign, add a note or resolve. Illegal moves → 409."""
     return update_case(conn, case_id, body, user, clock())
+
+
+# --- AI investigation and the incident memory ---------------------------------------
+
+
+@router.post("/cases/{case_id}/investigate")
+def investigate(case_id: int, conn: Conn, clock: Clock, analyzer: Analyzer, user: User) -> dict:
+    """Ask the Analyzer to investigate (up to ~30 s). The case itself does not change."""
+    return investigate_case(conn, case_id, analyzer, user, clock())
+
+
+@router.get("/cases/{case_id}/analyses")
+def analyses(case_id: int, conn: Conn, analyzer: Analyzer, _user: User) -> list[dict]:
+    """The case's investigations, newest first."""
+    return case_analyses(conn, case_id, analyzer)
+
+
+@router.post("/cases/{case_id}/remember")
+def remember(
+    case_id: int, body: RememberIn, conn: Conn, clock: Clock, analyzer: Analyzer, user: User
+) -> dict:
+    """After resolving: put the cause, fix and owner into the incident memory."""
+    return remember_case(conn, case_id, body, analyzer, user, clock())
 
 
 # --- simulator panel: Cases forwards to the internal simulator ----------------------

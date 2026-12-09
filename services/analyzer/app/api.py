@@ -4,12 +4,18 @@ import sqlite3
 from collections.abc import Iterator
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from app import db
-from app.investigate import Analysis, AnalysisRequest, get_analysis, run_investigation
+from app.investigate import (
+    Analysis,
+    AnalysisRequest,
+    get_analysis,
+    list_analyses,
+    run_investigation,
+)
 from app.knowledge import Incident, Knowledge, SearchResult
 
 router = APIRouter()
@@ -36,6 +42,14 @@ def create_analysis(body: AnalysisRequest, request: Request, conn: Conn) -> Anal
         langfuse=state.langfuse,
         settings=state.settings,
     )
+
+
+@router.get("/analyses")
+def read_analyses(
+    conn: Conn, case_id: Annotated[str, Query(min_length=1, max_length=64)]
+) -> list[Analysis]:
+    """The investigations of one case, newest first (the case page shows the first)."""
+    return list_analyses(conn, case_id)
 
 
 @router.get("/analyses/{analysis_id}")

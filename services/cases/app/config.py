@@ -26,6 +26,10 @@ class Settings:
     # Send the cookie only over HTTPS. True on EC2 behind HTTPS.
     cookie_secure: bool = False
     simulator_url: str = "http://localhost:8003"
+    # The Analyzer (AI investigations, incident memory). In docker-compose: http://analyzer:8000.
+    analyzer_url: str = "http://localhost:8002"
+    # Spec §5: wait up to 30 s for an investigation.
+    analyzer_timeout_seconds: float = 30
 
     @property
     def users(self) -> dict[str, str]:
@@ -44,4 +48,8 @@ class Settings:
             station_token=os.getenv("STATION_TOKEN", ""),
             cookie_secure=os.getenv("COOKIE_SECURE", "").lower() in ("1", "true", "yes"),
             simulator_url=os.getenv("SIMULATOR_URL", cls.simulator_url),
+            analyzer_url=os.getenv("ANALYZER_URL", cls.analyzer_url),
+            analyzer_timeout_seconds=float(
+                os.getenv("ANALYZER_TIMEOUT_SECONDS", cls.analyzer_timeout_seconds)
+            ),
         )

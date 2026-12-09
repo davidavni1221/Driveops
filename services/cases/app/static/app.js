@@ -216,9 +216,13 @@ function patchCase(id, body) {
   });
 }
 
+// Filled when an analysis is shown, so "Use this team" can pick the AI's suggestion.
+let teamSelect = null;
+
 function actionsFor(c) {
   const id = c.case_id;
   const team = el("select", {}, TEAMS.map((t) => el("option", { value: t, selected: t === c.owner_team }, t)));
+  teamSelect = team;
   const note = el("textarea", { placeholder: "note (required to resolve)" });
   const noteValue = () => note.value.trim() || undefined;
   const buttons = [];
@@ -232,10 +236,29 @@ function actionsFor(c) {
   if (c.status === "ASSIGNED") {
     buttons.push(team, el("button", { onclick: () => patchCase(id, { owner_team: team.value, note: noteValue() }) }, "Reassign"));
   }
-  if (c.status === "INVESTIGATING" || c.status === "ASSIGNED") {
-    buttons.push(el("button", { onclick: () => patchCase(id, { status: "RESOLVED", note: noteValue() }) }, "Resolve"));
-  }
   buttons.push(el("button", { onclick: () => noteValue() && patchCase(id, { note: noteValue() }) }, "Add note"));
+
+  const investigate = el(
+    "button",
+    {
+      class: "primary",
+      disabled: !c.run_id,
+      title: c.run_id ? "The AI reads the three stage logs and cites the lines" : "No run linked yet",
+      onclick: () =>
+        attempt(async () => {
+          investigate.disabled = true;
+          investigate.textContent = "Investigating… (up to 30 s)";
+          try {
+            await api("POST", `/cases/${id}/investigate`);
+          } finally {
+            investigate.disabled = false;
+            investigate.textContent = "Investigate with AI";
+          }
+          await renderCase(id);
+        }),
+    },
+    "Investigate with AI",
+  );
 
   return el(
     "section",
@@ -246,10 +269,191 @@ function actionsFor(c) {
     el(
       "div",
       { class: "row" },
-      el("button", { disabled: true, title: "AI investigation arrives in milestone 5" }, "Investigate with AI"),
-      el("span", { class: "muted" }, "coming in milestone 5"),
+      investigate,
+      el("span", { class: "muted" }, "Never changes the case; the answer appears below."),
+    ),
+    c.status === "INVESTIGATING" || c.status === "ASSIGNED" ? resolveForm(c, note, team) : null,
+  );
+}
+
+// Resolve, and teach the incident memory what the cause and the fix were.
+function resolveForm(c, note, team) {
+  const id = c.case_id;
+  const stage = el("select", {}, ["VEHICLE", "COPY", "UPLOAD", "PIPELINE", "UNKNOWN"].map((s) => el("option", { value: s }, s)));
+  const cause = el("input", { placeholder: "root cause, one sentence", style: "flex:1;min-width:260px" });
+  const fix = el("input", { placeholder: "what fixed it", style: "flex:1;min-width:260px" });
+  const save = el("input", { type: "checkbox", checked: true });
+  stageInput = stage;
+  causeInput = cause;
+
+  const resolve = () =>
+    attempt(async () => {
+      const text = note.value.trim() || (cause.value.trim() && `Resolved: ${cause.value.trim()}`);
+      if (!text) throw new ApiError("write a note or a cause before resolving");
+      if (save.checked && (cause.value.trim().length < 5 || fix.value.trim().length < 5)) {
+        throw new ApiError("to save to the memory, write the cause and the fix (5+ characters)");
+      }
+      await api("PATCH", `/cases/${id}`, { status: "RESOLVED", note: text });
+      if (save.checked) {
+        // The case is resolved now; if the memory is down, the case page offers a retry.
+        const body = { failed_stage: stage.value, cause: cause.value.trim(), fix: fix.value.trim() };
+        if (!c.owner_team) body.owner_team = team.value;
+        try {
+          await api("POST", `/cases/${id}/remember`, body);
+        } finally {
+          await renderCase(id);
+        }
+      } else {
+        await renderCase(id);
+      }
+    });
+
+  return el(
+    "div",
+    {},
+    el("h2", {}, "Resolve"),
+    el("div", { class: "row" }, el("label", {}, "Failed stage "), stage, cause),
+    el("div", { class: "row" }, el("label", {}, "Fix "), fix),
+    el(
+      "div",
+      { class: "row" },
+      el("label", {}, save, " save to the incident memory (the next case like this will find it)"),
+      c.owner_team ? null : el("span", { class: "muted" }, "owner team: the one selected above"),
+      el("button", { onclick: resolve }, "Resolve"),
     ),
   );
+}
+
+// A resolved case that is not in the memory yet (e.g. the memory was down).
+function rememberLater(c) {
+  if (c.status !== "RESOLVED" || c.actions.some((a) => a.type === "REMEMBERED" || a.type === "ALREADY_REMEMBERED")) return null;
+  const stage = el("select", {}, ["VEHICLE", "COPY", "UPLOAD", "PIPELINE", "UNKNOWN"].map((s) => el("option", { value: s }, s)));
+  const cause = el("input", { placeholder: "root cause", style: "flex:1;min-width:260px" });
+  const fix = el("input", { placeholder: "what fixed it", style: "flex:1;min-width:260px" });
+  const team = el("select", {}, TEAMS.map((t) => el("option", { value: t, selected: t === c.owner_team }, t)));
+  return el(
+    "section",
+    {},
+    el("h2", {}, "Incident memory"),
+    el("p", { class: "muted" }, "This resolved case is not in the memory yet."),
+    el("div", { class: "row" }, stage, team, cause, fix),
+    el(
+      "button",
+      {
+        onclick: () =>
+          attempt(async () => {
+            await api("POST", `/cases/${c.case_id}/remember`, {
+              failed_stage: stage.value,
+              owner_team: team.value,
+              cause: cause.value.trim(),
+              fix: fix.value.trim(),
+            });
+            await renderCase(c.case_id);
+          }),
+      },
+      "Save to memory",
+    ),
+  );
+}
+
+// --- AI investigation ----------------------------------------------------------
+
+let stageInput = null; // resolve form fields the analysis can prefill
+let causeInput = null;
+
+function list(title, items, show = (x) => x) {
+  if (!items || !items.length) return null;
+  return [el("h3", {}, title), el("ul", {}, items.map((x) => el("li", {}, show(x))))];
+}
+
+function memoryBadge(a) {
+  const m = a.memory;
+  if (!m.available) return el("span", { class: "badge s-FAILED", title: "RAGFlow did not answer" }, "memory unavailable");
+  if (m.seen_before) return el("span", { class: "badge s-RESOLVED", title: "same fault fingerprint as a past case" }, `seen before: ${m.past_cases.join(", ")}`);
+  return el("span", { class: "badge s-OPEN", title: "no past case with this fingerprint" }, "new problem");
+}
+
+function analysisSection(c, a) {
+  const id = c.case_id;
+  const o = a.output;
+  const head = el("h2", {}, "AI investigation ", badge(a.status), " ", memoryBadge(a));
+  const meta = el(
+    "p",
+    { class: "muted" },
+    `${when(a.created_at)} · ${a.model} · prompt ${a.prompt_version} · attempts ${a.attempts}` +
+      (a.usage.cost_usd != null ? ` · $${a.usage.cost_usd}` : "") +
+      (a.usage.seconds != null ? ` · ${a.usage.seconds} s` : "") +
+      (a.trace_id ? ` · trace ${a.trace_id}` : ""),
+  );
+  if (a.status === "REJECTED") {
+    return el(
+      "section",
+      {},
+      head,
+      el("div", { class: "warning" }, "The AI answer failed verification twice, so it is not shown as fact. Investigate by hand or try again."),
+      list("Problems found", a.problems),
+      meta,
+    );
+  }
+  const draft = el("textarea", { readonly: true }, o.reply_draft);
+  return el(
+    "section",
+    {},
+    head,
+    el("p", {}, o.summary),
+    details([
+      ["Failed stage", badge(o.failed_stage)],
+      ["Suggested owner", `${o.suggested_owner.team} — ${o.suggested_owner.reason}`],
+    ]),
+    el(
+      "div",
+      { class: "row" },
+      el(
+        "button",
+        {
+          disabled: !TEAMS.includes(o.suggested_owner.team),
+          onclick: () => teamSelect && (teamSelect.value = o.suggested_owner.team),
+        },
+        "Use this team",
+      ),
+      el(
+        "button",
+        {
+          onclick: () => {
+            if (stageInput) stageInput.value = o.failed_stage;
+            if (causeInput && !causeInput.value) causeInput.value = o.summary;
+          },
+        },
+        "Fill the resolve form",
+      ),
+    ),
+    list("Evidence (checked against the logs)", o.evidence, (e) =>
+      el("a", { href: `#/case/${id}/logs/${e.stage}?line=${e.line}` }, `${e.stage} line ${e.line}: `, el("code", {}, e.quote)),
+    ),
+    list("Ruled out", o.ruled_out, (r) => `${r.stage}: ${r.reason}`),
+    list("Other hypotheses", o.hypotheses),
+    list("Missing evidence", o.missing_evidence),
+    list("Next checks", o.next_checks),
+    list("Runbook sections", o.runbook_refs),
+    list("Similar past cases", o.past_cases),
+    el("h3", {}, "Reply draft"),
+    draft,
+    el("button", { onclick: () => navigator.clipboard?.writeText(o.reply_draft) }, "Copy reply"),
+    meta,
+  );
+}
+
+async function loadAnalysis(c, box) {
+  try {
+    const analyses = await api("GET", `/cases/${c.case_id}/analyses`);
+    if (!analyses.length) {
+      box.replaceChildren(el("section", {}, el("h2", {}, "AI investigation"), el("p", { class: "muted" }, "Not investigated yet.")));
+      return;
+    }
+    box.replaceChildren(analysisSection(c, analyses[0]));
+  } catch (error) {
+    box.replaceChildren(el("section", {}, el("h2", {}, "AI investigation"), el("div", { class: "warning" }, `Analyses unavailable: ${error.message}`)));
+  }
 }
 
 function runSection(c) {
@@ -320,6 +524,7 @@ async function renderCase(id) {
     view.replaceChildren(el("p", {}, el("a", { href: "#/queue" }, "← queue")));
     return showError(error.message);
   }
+  const analysisBox = el("div", {}, el("section", {}, el("h2", {}, "AI investigation"), el("p", { class: "muted" }, "loading…")));
   const alertDetails = Object.entries(c.details || {}).map(([k, v]) => [k, typeof v === "object" ? JSON.stringify(v) : String(v)]);
   view.replaceChildren(
     el("p", {}, el("a", { href: "#/queue" }, "← queue")),
@@ -339,6 +544,8 @@ async function renderCase(id) {
       ]),
     ),
     actionsFor(c),
+    rememberLater(c) ?? "", // replaceChildren would print a null as the text "null"
+    analysisBox,
     runSection(c),
     el("section", {}, el("h2", {}, "History"), el("table", {}, el("tbody", {}, c.actions.map((a) =>
       el(
@@ -353,6 +560,7 @@ async function renderCase(id) {
       ),
     )))),
   );
+  await loadAnalysis(c, analysisBox);
 }
 
 // --- log viewer ----------------------------------------------------------------
