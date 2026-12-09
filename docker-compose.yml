@@ -31,6 +31,8 @@ services:
       context: .
       dockerfile: services/analyzer/Dockerfile
     environment:
+      ANALYZER_DB_PATH: /data/analyzer.db
+      TELEMETRY_URL: http://telemetry:8000
       # RAGFlow runs in its own compose project on the same machine, port 9380.
       RAGFLOW_URL: http://host.docker.internal:9380
     extra_hosts:

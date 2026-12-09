@@ -1,12 +1,44 @@
-"""Analyzer HTTP endpoints. For now: the incident memory (RAGFlow)."""
+"""Analyzer HTTP endpoints: investigations, and the incident memory (RAGFlow)."""
 
-from fastapi import APIRouter, Request
+import sqlite3
+from collections.abc import Iterator
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
+from app import db
+from app.investigate import Analysis, AnalysisRequest, get_analysis, run_investigation
 from app.knowledge import Incident, Knowledge, SearchResult
 
 router = APIRouter()
+
+
+def get_conn(request: Request) -> Iterator[sqlite3.Connection]:
+    yield from db.connection(request.app.state.settings.db_path)
+
+
+Conn = Annotated[sqlite3.Connection, Depends(get_conn)]
+
+
+@router.post("/analyses", status_code=201)
+def create_analysis(body: AnalysisRequest, request: Request, conn: Conn) -> Analysis:
+    """Investigate one case. Takes up to ~25 s (the model call). Never changes the case."""
+    state = request.app.state
+    return run_investigation(
+        body,
+        telemetry=state.telemetry,
+        knowledge=state.knowledge,
+        llm=state.llm,
+        conn=conn,
+        clock=state.clock,
+    )
+
+
+@router.get("/analyses/{analysis_id}")
+def read_analysis(analysis_id: str, conn: Conn) -> Analysis:
+    return get_analysis(conn, analysis_id)
 
 
 def _knowledge(request: Request) -> Knowledge:

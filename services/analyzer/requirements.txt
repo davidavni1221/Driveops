@@ -2,3 +2,5 @@
 fastapi>=0.115
 uvicorn[standard]>=0.30
 httpx>=0.27
+# Claude on Amazon Bedrock (the [bedrock] extra signs requests with AWS credentials).
+anthropic[bedrock]>=2.18,<3

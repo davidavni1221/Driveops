@@ -29,3 +29,9 @@ def generated(scenarios):
         return cache[(name, seed)]
 
     return get
+
+
+@pytest.fixture(autouse=True)
+def _in_tmp_dir(tmp_path, monkeypatch):
+    """Run every test in an empty folder: the default "analyzer.db" lands there."""
+    monkeypatch.chdir(tmp_path)
