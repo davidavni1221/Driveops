@@ -42,6 +42,10 @@
 
 `Bedrock` → `Model access`: לוודא ש־`Claude Opus 5.5` מאושר ב־`us-east-1`.
 
+בפעם הראשונה ש־`Claude Opus 5.5` נקרא בחשבון, `AWS` יוצר מינוי ב־`Marketplace` (`aws-marketplace:Subscribe`).
+לתפקיד של השרת אין את ההרשאה הזאת, ובכוונה. בלי מינוי, השרת מקבל `403` עם `Your subscription to the model could not be established`.
+הפתרון: קריאה אחת למודל עם המשתמש שלך (לא עם השרת), ואז לחכות כמה דקות. בחשבון הזה זה כבר נעשה (`09.12.2026`).
+
 ## 5. פורט `8000` לממשק
 
 `EC2` → `david-ragflow` → `Security` → ה־`Security group` → `Edit inbound rules` → `Add rule`:
