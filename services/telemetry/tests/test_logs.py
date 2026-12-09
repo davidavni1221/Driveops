@@ -154,6 +154,105 @@ def test_stage_is_required(client):
     assert client.get("/runs/run-1/logs").status_code == 422
 
 
+# --- search ----------------------------------------------------------------------
+
+
+def noisy_log(client) -> None:
+    """100 DEBUG lines with a WARN at 20, an ERROR at 50 and a WARN at 80."""
+    batch = lines(1, 100)
+    batch[19] = line(20, "connection reset by peer chunk=18/90", level="WARN", comp="upload")
+    batch[49] = line(50, "Checksum MISMATCH expected=ab12", level="ERROR", comp="upload")
+    batch[79] = line(80, "retry 3/5 after timeout", level="WARN", comp="upload")
+    send(client, 1, batch)
+
+
+def numbers(response) -> list[int]:
+    assert response.status_code == 200, response.text
+    return [entry["line_no"] for entry in response.json()["lines"]]
+
+
+def test_filter_by_level_keeps_the_original_line_numbers(client):
+    noisy_log(client)
+    response = read(client, level="WARN,ERROR")
+    assert numbers(response) == [20, 50, 80]
+    page = response.json()
+    assert (page["matched_total"], page["matched_before"], page["next_from"]) == (3, 0, None)
+    assert page["total_lines"] == 100
+    assert numbers(read(client, level="error")) == [50]
+
+
+def test_text_search_ignores_case(client):
+    noisy_log(client)
+    assert numbers(read(client, q="checksum mismatch")) == [50]
+    assert numbers(read(client, q="RESET BY")) == [20]
+    assert numbers(read(client, q="no such words")) == []
+
+
+def test_level_and_text_together(client):
+    noisy_log(client)
+    # "chunk" is in every noise line ("chunk ok") and in the WARN at 20 ("chunk=18/90").
+    assert numbers(read(client, q="chunk")) == [n for n in range(1, 101) if n not in (50, 80)]
+    assert numbers(read(client, q="chunk", level="WARN")) == [20]
+
+
+def test_percent_and_underscore_are_plain_text(client):
+    send(
+        client,
+        1,
+        [line(1, "disk 100% full"), line(2, "disk 100 full"), line(3, "a_b"), line(4, "axb")],
+    )
+    assert numbers(read(client, q="100%")) == [1]
+    assert numbers(read(client, q="a_b")) == [3]
+    assert numbers(read(client, q="\\")) == []
+
+
+def test_search_pages_through_the_matches(client):
+    noisy_log(client)
+    first = read(client, level="WARN,ERROR", limit=2)
+    assert numbers(first) == [20, 50]
+    assert first.json()["next_from"] == 51
+    second = read(client, level="WARN,ERROR", limit=2, **{"from": 51})
+    assert numbers(second) == [80]
+    page = second.json()
+    assert (page["matched_total"], page["matched_before"], page["next_from"]) == (3, 2, None)
+
+
+def test_search_respects_to(client):
+    noisy_log(client)
+    assert numbers(read(client, level="WARN", **{"from": 10, "to": 79})) == [20]
+
+
+def test_plain_reading_has_no_search_fields(client):
+    noisy_log(client)
+    page = read(client, **{"from": 1, "to": 3}).json()
+    assert page["matched_total"] is None and page["next_from"] is None
+
+
+@pytest.mark.parametrize(
+    ("params", "code"),
+    [
+        ({"level": "FATAL"}, "INVALID_LEVEL"),
+        ({"level": "WARN,LOUD"}, "INVALID_LEVEL"),
+        ({"level": ","}, "INVALID_LEVEL"),
+        ({"q": ""}, "VALIDATION_ERROR"),
+        ({"q": "x" * 201}, "VALIDATION_ERROR"),
+        ({"q": "x", "limit": 0}, "VALIDATION_ERROR"),
+        ({"q": "x", "limit": 2001}, "VALIDATION_ERROR"),
+        ({"q": "x", "from": 10, "to": 5}, "INVALID_RANGE"),
+    ],
+)
+def test_invalid_searches(client, params, code):
+    noisy_log(client)
+    response = read(client, **params)
+    assert response.status_code == 422
+    assert response.json()["error"]["code"] == code
+
+
+def test_search_of_unknown_run_is_404(client):
+    response = client.get("/runs/nope/logs", params={"stage": "COPY", "q": "x"})
+    assert response.status_code == 404
+
+
 # --- context -------------------------------------------------------------------
 
 

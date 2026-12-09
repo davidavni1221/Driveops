@@ -32,7 +32,10 @@ dt { color: #6b7580; }
 .login input { width: 100%; margin-bottom: 8px; }
 .tabs button.active { background: #1d2329; color: #fff; }
 .log { font: 12px/1.5 ui-monospace, Menlo, Consolas, monospace; background: #fff; border: 1px solid #dde1e6; overflow-x: auto; }
-.log div { white-space: pre; padding: 0 8px; }
+.log div, .log a { display: block; white-space: pre; padding: 0 8px; }
+.log a { color: inherit; text-decoration: none; }
+.log a:hover { background: #f0f6ff; }
+.log mark { background: #ffe066; padding: 0; }
 .log .no { display: inline-block; width: 60px; color: #9aa3ad; user-select: none; }
 .log .WARN { background: #fff6dd; }
 .log .ERROR { background: #ffe4e4; }

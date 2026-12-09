@@ -79,6 +79,7 @@ class EventResult(BaseModel):
 
 MAX_BATCH = 1000  # lines per POST; the simulator sends a 3,000-line log in 3 batches
 MAX_PAGE = 2000  # lines per GET
+LEVELS = ("DEBUG", "INFO", "WARN", "ERROR")
 
 
 class LogBatch(BaseModel):
@@ -113,6 +114,10 @@ class LogPage(BaseModel):
     from_line: int
     to_line: int  # last line actually returned (0 if none)
     lines: list[LogLine]
+    # Only when searching (level= or q=); the lines are then the matches, not a range.
+    matched_total: int | None = None  # matches in the whole stage log
+    matched_before: int | None = None  # matches before 'from' (to show "matches 201-400 of N")
+    next_from: int | None = None  # where the next page of matches starts; None = no more
 
 
 # --- context -----------------------------------------------------------------

@@ -565,11 +565,45 @@ async function renderCase(id) {
 
 // --- log viewer ----------------------------------------------------------------
 
+// The search text inside a line, wrapped in <mark>; built from text nodes, never HTML.
+function highlight(text, query) {
+  if (!query) return [text];
+  const parts = [];
+  const lower = text.toLowerCase();
+  const needle = query.toLowerCase();
+  let at = 0;
+  for (let hit = lower.indexOf(needle); hit !== -1; hit = lower.indexOf(needle, at)) {
+    parts.push(text.slice(at, hit), el("mark", {}, text.slice(hit, hit + needle.length)));
+    at = hit + needle.length;
+  }
+  parts.push(text.slice(at));
+  return parts;
+}
+
+// Two modes. Reading: a range of PAGE lines. Searching (q= and/or level=): Telemetry
+// returns the matching lines of the whole stage log, PAGE at a time; clicking a match
+// opens the full log at that line. Everything is in the URL, so Back works.
 async function renderLogs(id, stage, params) {
   stage = STAGES.includes(stage) ? stage : "COPY";
+  const q = params.get("q") || "";
+  const level = params.get("level") || "";
+  const searching = Boolean(q || level);
+  const filters = Object.fromEntries(Object.entries({ q, level }).filter(([, value]) => value));
   const target = Number(params.get("line")) || null; // line to highlight
   const from = Number(params.get("from")) || (target ? Math.max(1, target - PAGE / 2) : 1);
-  const go = (query) => (location.hash = `#/case/${id}/logs/${stage}?${new URLSearchParams(query)}`);
+  const link = (s, query) => `#/case/${id}/logs/${s}?${new URLSearchParams(query)}`;
+  const go = (query) => (location.hash = link(stage, query));
+
+  const searchInput = el("input", { type: "search", placeholder: "search this log", value: q, style: "width:240px" });
+  const errorsOnly = el("input", { type: "checkbox", checked: Boolean(level) });
+  const search = () => {
+    const query = {};
+    if (searchInput.value.trim()) query.q = searchInput.value.trim();
+    if (errorsOnly.checked) query.level = "WARN,ERROR";
+    go(query);
+  };
+  searchInput.addEventListener("keydown", (event) => event.key === "Enter" && search());
+  errorsOnly.addEventListener("change", search);
 
   const lineInput = el("input", { type: "number", min: 1, placeholder: "line", style: "width:90px" });
   const header = [
@@ -578,25 +612,58 @@ async function renderLogs(id, stage, params) {
     el(
       "div",
       { class: "row tabs" },
-      STAGES.map((s) => el("button", { class: s === stage ? "active" : "", onclick: () => (location.hash = `#/case/${id}/logs/${s}`) }, s)),
+      // Switching stage keeps the search: "reset" in COPY, then in UPLOAD.
+      STAGES.map((s) => el("button", { class: s === stage ? "active" : "", onclick: () => (location.hash = link(s, filters)) }, s)),
+    ),
+    el(
+      "div",
+      { class: "row" },
+      searchInput,
+      el("button", { onclick: search }, "Search"),
+      el("label", {}, errorsOnly, " WARN/ERROR only"),
+      searching ? el("button", { onclick: () => go({}) }, "Clear") : null,
     ),
   ];
+
+  const query = new URLSearchParams({ stage, from, ...filters });
+  if (searching) query.set("limit", PAGE);
+  else query.set("to", from + PAGE - 1);
   let page;
   try {
-    page = await api("GET", `/cases/${encodeURIComponent(id)}/logs?stage=${stage}&from=${from}&to=${from + PAGE - 1}`);
+    page = await api("GET", `/cases/${encodeURIComponent(id)}/logs?${query}`);
   } catch (error) {
     view.replaceChildren(...header);
     return showError(error.message);
   }
+
   const total = page.total_lines;
-  const lines = page.lines.map((l) => {
-    const level = l.text.split(" ")[1];
-    const row = el("div", { id: `L${l.line_no}`, class: `${level}${l.line_no === target ? " hl" : ""}` }, el("span", { class: "no" }, l.line_no), l.text);
-    return row;
-  });
-  view.replaceChildren(
-    ...header,
-    el(
+  const row = (l) => {
+    const cls = `${l.level || l.text.split(" ")[1]}${l.line_no === target ? " hl" : ""}`;
+    const content = [el("span", { class: "no" }, l.line_no), highlight(l.text, q)];
+    return searching
+      ? el("a", { class: cls, href: link(stage, { line: l.line_no }), title: "open in the full log" }, ...content)
+      : el("div", { id: `L${l.line_no}`, class: cls }, ...content);
+  };
+
+  let nav;
+  if (searching) {
+    const before = page.matched_before;
+    const shown = page.lines.length;
+    nav = el(
+      "div",
+      { class: "row" },
+      el("button", { disabled: before === 0, onclick: () => go(filters) }, "← first matches"),
+      el(
+        "span",
+        {},
+        page.matched_total
+          ? `matches ${before + 1}–${before + shown} of ${page.matched_total} (in ${total} lines) · click a line to see it in the full log`
+          : `no matches in ${total} lines`,
+      ),
+      el("button", { disabled: page.next_from == null, onclick: () => go({ ...filters, from: page.next_from }) }, "next →"),
+    );
+  } else {
+    nav = el(
       "div",
       { class: "row" },
       el("button", { disabled: from <= 1, onclick: () => go({ from: Math.max(1, from - PAGE) }) }, "← previous"),
@@ -604,9 +671,9 @@ async function renderLogs(id, stage, params) {
       el("button", { disabled: from + PAGE > total, onclick: () => go({ from: from + PAGE }) }, "next →"),
       lineInput,
       el("button", { onclick: () => lineInput.value && go({ line: lineInput.value }) }, "Go to line"),
-    ),
-    el("div", { class: "log" }, lines),
-  );
+    );
+  }
+  view.replaceChildren(...header, nav, el("div", { class: "log" }, page.lines.map(row)));
   if (target) document.getElementById(`L${target}`)?.scrollIntoView({ block: "center" });
 }
 

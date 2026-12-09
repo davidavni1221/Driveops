@@ -57,6 +57,9 @@ class FakeTelemetry:
                 if params["stage"] == "BAD":
                     error = {"code": "INVALID_RANGE", "message": "'to' is before 'from'"}
                     return httpx.Response(422, json={"error": error})
+                if params.get("level") == "LOUD":
+                    error = {"code": "INVALID_LEVEL", "message": "level must be ..."}
+                    return httpx.Response(422, json={"error": error})
                 lines = self.logs[parts[1]].get(params["stage"], [])
                 first, last = int(params["from"]), int(params.get("to", len(lines)))
                 page = [

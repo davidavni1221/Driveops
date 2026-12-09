@@ -154,9 +154,14 @@ def read_case_logs(
     stage: Literal["COPY", "UPLOAD", "PIPELINE"],
     from_line: Annotated[int, Query(alias="from", ge=1)] = 1,
     to_line: Annotated[int | None, Query(alias="to", ge=1)] = None,
+    level: Annotated[str | None, Query(max_length=40, description="e.g. WARN,ERROR")] = None,
+    q: Annotated[str | None, Query(min_length=1, max_length=200)] = None,
+    limit: Annotated[int | None, Query(ge=1, le=2000)] = None,
 ) -> dict:
-    """The log viewer: numbered lines of the case's run, read from Telemetry."""
-    return case_logs(conn, case_id, telemetry, stage, from_line, to_line)
+    """The log viewer: numbered lines of the case's run, read from Telemetry.
+    With level= and/or q= it is a search over the whole stage log (Telemetry checks level)."""
+    search = {"level": level, "q": q, "limit": limit}
+    return case_logs(conn, case_id, telemetry, stage, from_line, to_line, search)
 
 
 @router.patch("/cases/{case_id}")

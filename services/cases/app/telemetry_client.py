@@ -51,8 +51,17 @@ class TelemetryClient:
         """The run, its events and log line counts per stage."""
         return self._get(f"/runs/{run_id}/context")
 
-    def logs(self, run_id: str, stage: str, from_line: int, to_line: int | None) -> dict:
+    def logs(
+        self,
+        run_id: str,
+        stage: str,
+        from_line: int,
+        to_line: int | None,
+        search: dict | None = None,
+    ) -> dict:
+        """A line range, or with search (level / q / limit) the matching lines."""
         params = {"stage": stage, "from": from_line}
         if to_line is not None:
             params["to"] = to_line
+        params |= {key: value for key, value in (search or {}).items() if value is not None}
         return self._get(f"/runs/{run_id}/logs", params)

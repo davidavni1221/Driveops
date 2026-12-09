@@ -132,6 +132,38 @@ def test_logs_input_is_checked(client, cases):
     assert client.get(url, params={"stage": "COPY", "from": 0}).status_code == 422
 
 
+def test_search_is_passed_on_to_telemetry(client, telemetry, cases):
+    telemetry.logs["run-1"] = {"UPLOAD": ["line 1"]}
+    response = client.get(
+        f"/cases/{cases['ticket']}/logs",
+        params={"stage": "UPLOAD", "from": 51, "level": "WARN,ERROR", "q": "reset", "limit": 2},
+    )
+    assert response.status_code == 200
+    sent = dict(telemetry.requests[-1].url.params)
+    assert sent == {
+        "stage": "UPLOAD",
+        "from": "51",
+        "level": "WARN,ERROR",
+        "q": "reset",
+        "limit": "2",
+    }
+
+
+def test_bad_level_from_telemetry_is_a_422(client, telemetry, cases):
+    telemetry.logs["run-1"] = {}
+    response = client.get(
+        f"/cases/{cases['ticket']}/logs", params={"stage": "COPY", "level": "LOUD"}
+    )
+    assert response.status_code == 422
+    assert response.json()["error"]["code"] == "INVALID_LEVEL"
+
+
+@pytest.mark.parametrize("params", [{"q": ""}, {"q": "x" * 201}, {"limit": 0}, {"limit": 2001}])
+def test_search_input_is_checked(client, cases, params):
+    url = f"/cases/{cases['ticket']}/logs"
+    assert client.get(url, params={"stage": "COPY"} | params).status_code == 422
+
+
 def test_telemetry_validation_error_is_passed_on(telemetry):
     """Telemetry's 422 stays a 422 with its reason, not a misleading 503."""
     telemetry.logs["run-1"] = {}
