@@ -21,3 +21,14 @@ expected:
     - "unsupported schema version=4.2"
     - "firmware=8.0.0"
   ruled_out: [UPLOAD]
+  owner_team: Data Engineering
+  cause: New vehicle firmware writes a schema version the pipeline does not support yet.
+  fix: Data Engineering added support for the new schema version and reprocessed the run.
+history:
+  count: 4
+  reports:
+  - PIPELINE_SCHEMA_UNSUPPORTED on {disk}
+  - 'Pipeline rejected {disk}: unsupported schema version'
+  fixes:
+  - New firmware schema. Data Engineering deployed support for it and reprocessed.
+  - Schema version from the new firmware was not supported. Pipeline updated, run reprocessed.

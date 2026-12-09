@@ -51,9 +51,10 @@ def case_logs(
     stage: str,
     from_line: int,
     to_line: int | None,
+    search: dict | None = None,
 ) -> dict:
     case = get_case(conn, case_id)
     if not case.run_id:
         raise NotFoundError(f"case {case_id} has no run yet", code="NO_RUN_LINKED")
     # Telemetry down → DependencyUnavailableError → 503: the log viewer says so.
-    return telemetry.logs(case.run_id, stage, from_line, to_line)
+    return telemetry.logs(case.run_id, stage, from_line, to_line, search)

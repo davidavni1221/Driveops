@@ -9,8 +9,9 @@ from fastapi import APIRouter, Depends, Query, Request, Response
 
 from app import db
 from app.events import ingest_event
-from app.logs import ingest_logs, read_logs, run_context
+from app.logs import ingest_logs, read_logs, run_context, search_logs
 from app.models import (
+    LEVELS,
     MAX_PAGE,
     EventIn,
     EventResult,
@@ -141,11 +142,26 @@ def get_logs(
     conn: Conn,
     from_line: Annotated[int, Query(alias="from", ge=1)] = 1,
     to_line: Annotated[int | None, Query(alias="to", ge=1)] = None,
+    level: Annotated[str | None, Query(description="e.g. WARN,ERROR")] = None,
+    q: Annotated[str | None, Query(min_length=1, max_length=200)] = None,
+    limit: Annotated[int, Query(ge=1, le=MAX_PAGE)] = 200,
 ) -> LogPage:
-    """Numbered lines from..to (inclusive) of one stage, at most 2,000 per request."""
-    to_line = to_line if to_line is not None else from_line + 499
-    if to_line < from_line:
+    """Numbered lines from..to (inclusive) of one stage, at most 2,000 per request.
+
+    With level= and/or q= it is a search instead: the first `limit` matching lines
+    from `from` on (and up to `to`, if given), each with its original line number."""
+    if to_line is not None and to_line < from_line:
         raise InvalidInputError("'to' is before 'from'", code="INVALID_RANGE")
+    if level is not None or q is not None:
+        levels = [part.strip().upper() for part in (level or "").split(",") if part.strip()]
+        unknown = [part for part in levels if part not in LEVELS]
+        if unknown or (level is not None and not levels):
+            raise InvalidInputError(
+                f"level must be a comma-separated list of {', '.join(LEVELS)}",
+                code="INVALID_LEVEL",
+            )
+        return search_logs(conn, run_id, stage, from_line, to_line, levels, q, limit)
+    to_line = to_line if to_line is not None else from_line + 499
     if to_line - from_line + 1 > MAX_PAGE:
         raise InvalidInputError(f"at most {MAX_PAGE} lines per request", code="RANGE_TOO_LARGE")
     return read_logs(conn, run_id, stage, from_line, to_line)

@@ -1,0 +1,32 @@
+name: upload_dns_failure
+type: alert
+description: The station could not resolve the upload endpoint's name, so the upload failed.
+disk_id: D-8505
+alert_code: UPLOAD_DNS_FAILED
+stages:
+  UPLOAD:
+    outcome: failed
+    error_code: UPLOAD_DNS_FAILED
+    inject:
+      - at: 1
+        lines:
+          - "WARN [upload] name resolution failed host=ingest.example.internal attempt=1"
+          - "WARN [upload] name resolution failed host=ingest.example.internal attempt=2"
+          - "ERROR [upload] cannot resolve upload endpoint host=ingest.example.internal"
+expected:
+  failed_stage: UPLOAD
+  evidence:
+    - "name resolution failed host=ingest.example.internal"
+    - "cannot resolve upload endpoint"
+  ruled_out: [COPY]
+  owner_team: Infrastructure
+  cause: The station's DNS could not resolve the upload endpoint, so the upload could not start.
+  fix: Infrastructure fixed the station's DNS settings and restarted the upload.
+history:
+  count: 3
+  reports:
+    - "UPLOAD_DNS_FAILED on {disk}"
+    - "Upload of {disk} failed: cannot resolve endpoint"
+  fixes:
+    - "Station DNS server was down. Infrastructure switched it to the backup and restarted."
+    - "Wrong DNS settings after a network change. Fixed by Infrastructure, upload restarted."

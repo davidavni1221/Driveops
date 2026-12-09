@@ -1,0 +1,32 @@
+name: copy_usb_degraded
+type: ticket
+description: The station's USB port fell back to USB2, so the copy took hours longer. Nothing is lost.
+disk_id: D-8404
+ticket:
+  team: Mapping
+  text: "D-8404 — the drive from Sunday arrived a day late."
+stages:
+  COPY:
+    inject:
+      - at: 0.1
+        lines:
+          - "WARN [copy] usb link speed degraded mode=usb2 expected=usb3 port=3"
+          - "WARN [copy] throughput low mbps=38.2 expected_min=250"
+expected:
+  failed_stage: COPY
+  evidence:
+    - "usb link speed degraded mode=usb2"
+    - "throughput low mbps=38.2"
+  ruled_out: [UPLOAD, PIPELINE]
+  owner_team: Station Support
+  cause: The station's USB port fell back to USB2, so the copy was about ten times slower.
+  fix: Station Support replaced the USB cable on port 3; copies are back to normal speed.
+history:
+  count: 3
+  requester_teams: [Mapping, Perception]
+  reports:
+    - "{disk} — the drive arrived a day late."
+    - "Why did {disk} take so long to arrive?"
+  fixes:
+    - "USB port fell back to USB2. Station Support replaced the cable."
+    - "Slow copy on a degraded USB link. Port 3 disabled until the hub is replaced."

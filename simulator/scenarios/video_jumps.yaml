@@ -23,3 +23,19 @@ expected:
     - "read retry sector=88412160"
     - "frame gap sensor=front_cam from=12:04:10 to=12:04:31"
   ruled_out: [UPLOAD, PIPELINE]
+  owner_team: Station Support
+  cause: 'A bad sector on the disk: part of the front camera could not be read during the copy.'
+  fix: Disk marked bad and replaced by Station Support; the unreadable seconds are lost.
+history:
+  count: 5
+  requester_teams:
+  - Perception
+  - Mapping
+  reports:
+  - '{disk} — the front camera video freezes and jumps.'
+  - '{disk}: frame gaps in front_cam around the middle of the drive'
+  - Video on {disk} skips about 20 seconds
+  fixes:
+  - Bad sector on the disk. Station Support retired the disk; gap reported as unrecoverable.
+  - Disk replaced by Station Support after read retries; the skipped bytes cannot be recovered.
+  - Unreadable sector during copy. Disk sent for replacement; requester informed.

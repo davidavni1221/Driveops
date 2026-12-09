@@ -1,5 +1,8 @@
 """Log ingestion and reading.
 
+Reading is by line range, or a search (level and/or text) that returns matching
+lines with their original numbers, so a match can be opened in the full log.
+
 A stage log arrives in numbered batches. Line numbers are the identity of a line
 (the AI cites them), so the rules are strict:
 - a batch that repeats lines already stored is fine if the text is identical
@@ -121,6 +124,60 @@ def read_logs(
         from_line=from_line,
         to_line=lines[-1].line_no if lines else 0,
         lines=lines,
+    )
+
+
+def _like(text: str) -> str:
+    """A LIKE pattern for 'contains text': % and _ in the text are literal, not wildcards."""
+    escaped = text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    return f"%{escaped}%"
+
+
+def search_logs(
+    conn: sqlite3.Connection,
+    run_id: str,
+    stage: str,
+    from_line: int,
+    to_line: int | None,
+    levels: list[str],
+    text: str | None,
+    limit: int,
+) -> LogPage:
+    """Lines of one stage that have one of `levels` (if given) and contain `text`
+    (if given, case-insensitive), the first `limit` of them from `from_line` on."""
+    _require_run(conn, run_id)
+    where, args = ["run_id = ?", "stage = ?"], [run_id, stage]
+    if levels:
+        where.append(f"level IN ({', '.join('?' * len(levels))})")
+        args += levels
+    if text:
+        # SQLite LIKE ignores case for ASCII letters, which is what log lines use.
+        where.append("text LIKE ? ESCAPE '\\'")
+        args.append(_like(text))
+    matches = " AND ".join(where)
+
+    def count(extra: str = "", *extra_args) -> int:
+        sql = f"SELECT COUNT(*) FROM log_lines WHERE {matches}{extra}"
+        return conn.execute(sql, (*args, *extra_args)).fetchone()[0]
+
+    last = to_line if to_line is not None else 2**62
+    rows = conn.execute(
+        f"SELECT line_no, ts, level, component, text FROM log_lines WHERE {matches}"
+        " AND line_no BETWEEN ? AND ? ORDER BY line_no LIMIT ?",
+        (*args, from_line, last, limit + 1),  # one extra row tells us if there is more
+    ).fetchall()
+    lines = [LogLine.model_validate(dict(row)) for row in rows[:limit]]
+    more = len(rows) > limit
+    return LogPage(
+        run_id=run_id,
+        stage=stage,
+        total_lines=_total(conn, run_id, stage),
+        from_line=from_line,
+        to_line=lines[-1].line_no if lines else 0,
+        lines=lines,
+        matched_total=count(),
+        matched_before=count(" AND line_no < ?", from_line),
+        next_from=lines[-1].line_no + 1 if more else None,
     )
 
 

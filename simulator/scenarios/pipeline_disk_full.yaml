@@ -1,0 +1,33 @@
+name: pipeline_disk_full
+type: alert
+description: >
+  The pipeline's output volume filled up. Looks like the station's "no space" fault, but it is
+  in the cloud pipeline, so another team owns it.
+disk_id: D-8606
+alert_code: PIPELINE_WRITE_FAILED
+stages:
+  PIPELINE:
+    outcome: failed
+    error_code: PIPELINE_WRITE_FAILED
+    inject:
+      - at: 1
+        lines:
+          - "WARN [pipeline] output volume usage high used_pct=97"
+          - "ERROR [pipeline] write failed errno=ENOSPC path=/output"
+expected:
+  failed_stage: PIPELINE
+  evidence:
+    - "output volume usage high"
+    - "errno=ENOSPC path=/output"
+  ruled_out: [COPY, UPLOAD]
+  owner_team: Infrastructure
+  cause: The pipeline's output volume filled up, so the pipeline could not write its results.
+  fix: Infrastructure extended the output volume and the run was reprocessed.
+history:
+  count: 3
+  reports:
+    - "PIPELINE_WRITE_FAILED on {disk}"
+    - "Pipeline could not write output for {disk}"
+  fixes:
+    - "Output volume full. Infrastructure extended it; run reprocessed."
+    - "ENOSPC on /output. Old outputs archived by Infrastructure, run reprocessed."

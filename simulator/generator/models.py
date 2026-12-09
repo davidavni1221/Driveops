@@ -16,6 +16,9 @@ STAGES: tuple[Stage, ...] = ("COPY", "UPLOAD", "PIPELINE")
 
 SENSORS = ("front_cam", "rear_cam", "left_cam", "right_cam", "radar", "gps", "can")
 
+# Who can own a case; same list as the Cases service (spec §3).
+Team = Literal["Vehicle", "Station Support", "Infrastructure", "Data Engineering"]
+
 # An injected line without its timestamp: "ERROR [copy] device removed".
 RAW_LINE = re.compile(r"^(DEBUG|INFO|WARN|ERROR) \[[a-z_]+\] \S.*$")
 
@@ -82,6 +85,26 @@ class Expected(Strict):
     failed_stage: Literal["VEHICLE", "COPY", "UPLOAD", "PIPELINE", "UNKNOWN"]
     evidence: list[str] = Field(min_length=1, description="Text that must appear in the logs")
     ruled_out: list[Stage] = []
+    owner_team: Team
+    cause: str = Field(min_length=10, description="The root cause, in one sentence")
+    fix: str = Field(min_length=10, description="What resolved it")
+
+
+class History(Strict):
+    """Past resolved cases of this fault, for the incident memory (milestone 5).
+
+    A scenario without history is a fault the memory has never seen: the AI must say
+    "new problem" instead of pretending it happened before.
+    """
+
+    count: int = Field(ge=1, le=20)
+    # TICKET or ALERT. Defaults to the scenario's type; required for type=eval.
+    case_type: Literal["TICKET", "ALERT"] | None = None
+    # How the past cases were reported. "{disk}" becomes the disk id.
+    reports: list[str] = Field(min_length=1)
+    # What the operator wrote when resolving; picked in turn, so wording varies.
+    fixes: list[str] = Field(min_length=1)
+    requester_teams: list[str] = []
 
 
 class Scenario(Strict):
@@ -93,6 +116,7 @@ class Scenario(Strict):
     alert_code: str | None = None
     stages: dict[Stage, StagePlan] = {}
     expected: Expected | None = None
+    history: History | None = None
 
     @model_validator(mode="after")
     def check_consistency(self) -> "Scenario":
@@ -102,6 +126,10 @@ class Scenario(Strict):
             raise ValueError("alert_code is required for type=alert, and only for it")
         if (self.type == "healthy") == (self.expected is not None):
             raise ValueError("expected is required, except for type=healthy")
+        if self.history and self.type == "eval" and self.history.case_type is None:
+            raise ValueError("history.case_type is required for type=eval")
+        if self.history and self.type == "healthy":
+            raise ValueError("a healthy scenario has no history")
 
         # A stage after a failed/stalled one never runs, so it must not be described.
         stopped_at = None
@@ -119,6 +147,12 @@ class Scenario(Strict):
             if stage != "UPLOAD" and plan.checksum_mismatch:
                 raise ValueError("checksum_mismatch is UPLOAD-only")
         return self
+
+    @property
+    def history_case_type(self) -> str | None:
+        if self.history is None:
+            return None
+        return self.history.case_type or self.type.upper()
 
     def plan(self, stage: Stage) -> StagePlan:
         """The plan for a stage; a stage not listed completes normally."""

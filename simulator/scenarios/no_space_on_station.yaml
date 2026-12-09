@@ -19,3 +19,15 @@ expected:
   evidence:
     - "errno=ENOSPC"
     - "staging disk usage high"
+  owner_team: Station Support
+  cause: The station's staging disk filled up, so the copy could not write.
+  fix: Station Support cleaned old copies from the staging disk and restarted the copy.
+history:
+  count: 4
+  case_type: ALERT
+  reports:
+  - COPY_WRITE_FAILED on {disk}
+  - 'Copy of {disk} failed: write failed on the station'
+  fixes:
+  - Staging disk full (ENOSPC). Old copies removed by Station Support, copy restarted.
+  - No space on the station. Cleaned /staging and added a disk usage alert.

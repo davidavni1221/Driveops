@@ -66,6 +66,7 @@ def test_edited_cookie_is_refused(client):
     value = client.cookies[COOKIE]
     payload, signature = value.rsplit(".", 1)
     changed = ("0" if signature[0] != "0" else "1") + signature[1:]
+    client.cookies.clear()  # replace the cookie, don't add a second one next to it
     client.cookies.set(COOKIE, f"{payload}.{changed}")
     assert client.get("/auth/me").status_code == 401
 
@@ -75,6 +76,7 @@ def test_cookie_with_another_user_name_is_refused(client):
     payload, signature = client.cookies[COOKIE].rsplit(".", 1)
     data = json.loads(base64.urlsafe_b64decode(payload)) | {"u": "yossi"}
     forged = base64.urlsafe_b64encode(json.dumps(data).encode()).decode()
+    client.cookies.clear()
     client.cookies.set(COOKIE, f"{forged}.{signature}")
     assert client.get("/auth/me").status_code == 401
 

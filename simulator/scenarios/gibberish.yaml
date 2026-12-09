@@ -27,3 +27,19 @@ expected:
     - "connection reset by peer"
     - "resume from offset=7683964928 expected_offset=7684489216"
   ruled_out: [COPY]
+  owner_team: Infrastructure
+  cause: After a connection reset the upload resumed from a wrong offset, so the cloud copy is corrupted.
+  fix: Infrastructure re-uploaded the drive from the station copy and fixed the resume offset check.
+history:
+  count: 4
+  requester_teams:
+  - Mapping
+  - DI
+  reports:
+  - '{disk} — the data we got is gibberish, the decoder fails.'
+  - Corrupted files on {disk}, checksum does not match
+  - '{disk}: half the files fail to decode'
+  fixes:
+  - Upload resumed at the wrong offset after a reset. Re-uploaded from the station copy.
+  - Infrastructure re-uploaded {disk}; checksums now match. Resume bug ticket opened.
+  - Cloud copy was corrupted by a bad resume. Deleted and re-uploaded.

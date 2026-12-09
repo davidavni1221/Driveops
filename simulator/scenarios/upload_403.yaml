@@ -18,3 +18,15 @@ expected:
     - "status=403"
     - "token_expired"
   ruled_out: [COPY]
+  owner_team: Infrastructure
+  cause: The upload token expired in the middle of the upload, so every request was rejected with 403.
+  fix: Infrastructure rotated the upload token with a longer lifetime and restarted the upload.
+history:
+  count: 4
+  case_type: ALERT
+  reports:
+  - UPLOAD_FORBIDDEN on {disk}
+  - Upload of {disk} rejected with 403
+  fixes:
+  - Upload token expired. Rotated with a longer lifetime, upload restarted.
+  - 403 token_expired. Infrastructure renewed the token; upload completed.

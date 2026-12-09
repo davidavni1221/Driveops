@@ -67,7 +67,7 @@ def start(client, name: str, **body):
 
 def test_lists_all_scenarios(client):
     names = {s["name"] for s in client.get("/scenarios").json()}
-    assert len(names) == 10
+    assert len(names) == 18
     assert {"healthy", "rear_cam_missing", "upload_no_progress"} <= names
 
 

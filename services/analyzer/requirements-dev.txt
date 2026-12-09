@@ -1,0 +1,2 @@
+# Test-only: the simulator's scenarios are used as test data for the extraction.
+pyyaml>=6
