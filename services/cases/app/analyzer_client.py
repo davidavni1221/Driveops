@@ -1,6 +1,6 @@
 """HTTP client for the Analyzer: AI investigations and the incident memory.
 
-Spec §5: Cases → Analyzer waits up to 30 s (the model call takes most of it).
+Spec §5: Cases → Analyzer waits up to 50 s: a retry means two model calls of up to 20 s.
 Errors keep the Analyzer's own code, so the UI can tell "AI_UNAVAILABLE" (the model)
 from "ANALYZER_UNAVAILABLE" (the service itself is down).
 """
@@ -10,7 +10,7 @@ import httpx
 from shared.errors import AppError, DependencyUnavailableError, InvalidInputError, NotFoundError
 from shared.request_id import outgoing_headers
 
-TIMEOUT_SECONDS = 30
+TIMEOUT_SECONDS = 50
 
 
 class AnalyzerClient:

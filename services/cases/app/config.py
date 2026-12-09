@@ -28,8 +28,8 @@ class Settings:
     simulator_url: str = "http://localhost:8003"
     # The Analyzer (AI investigations, incident memory). In docker-compose: http://analyzer:8000.
     analyzer_url: str = "http://localhost:8002"
-    # Spec §5: wait up to 30 s for an investigation.
-    analyzer_timeout_seconds: float = 30
+    # Spec §5: wait up to 50 s: two model attempts of up to 20 s each, plus fetch and memory.
+    analyzer_timeout_seconds: float = 50
 
     @property
     def users(self) -> dict[str, str]:

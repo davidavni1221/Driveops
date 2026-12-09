@@ -38,7 +38,7 @@ def investigate_case(
         raise ConflictError(
             f"case {case_id} has no run yet, so there are no logs to read", code="NO_RUN_LINKED"
         )
-    analysis = analyzer.investigate(_request(case))  # up to 30 s; no transaction open
+    analysis = analyzer.investigate(_request(case))  # up to 50 s; no transaction open
 
     output = analysis["output"]
     note = (

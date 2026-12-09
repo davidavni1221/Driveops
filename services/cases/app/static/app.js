@@ -247,7 +247,7 @@ function actionsFor(c) {
       onclick: () =>
         attempt(async () => {
           investigate.disabled = true;
-          investigate.textContent = "Investigating… (up to 30 s)";
+          investigate.textContent = "Investigating… (up to 50 s)";
           try {
             await api("POST", `/cases/${id}/investigate`);
           } finally {

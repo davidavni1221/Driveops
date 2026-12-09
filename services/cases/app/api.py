@@ -170,7 +170,7 @@ def patch_case(case_id: int, body: CasePatch, conn: Conn, clock: Clock, user: Us
 
 @router.post("/cases/{case_id}/investigate")
 def investigate(case_id: int, conn: Conn, clock: Clock, analyzer: Analyzer, user: User) -> dict:
-    """Ask the Analyzer to investigate (up to ~30 s). The case itself does not change."""
+    """Ask the Analyzer to investigate (up to ~50 s). The case itself does not change."""
     return investigate_case(conn, case_id, analyzer, user, clock())
 
 

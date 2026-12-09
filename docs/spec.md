@@ -96,7 +96,7 @@ No service reads another's database. Log line: `2026-12-12T10:15:02.123Z WARN [u
 - **Ordering:** an older `seq` is kept in history but never overwrites newer state.
 - **Stall timer:** bound to the `last_seq` it was computed on; fires once until progress resumes.
 - **DLQ** after 5 failed receives [3].
-- **Timeouts:** Cases → Telemetry 3 s · Cases → Analyzer 30 s · Analyzer → LLM 20 s. A failed dependency shows "unavailable", never empty data.
+- **Timeouts:** Cases → Telemetry 3 s · Cases → Analyzer 50 s (two model attempts) · Analyzer → LLM 20 s. A failed dependency shows "unavailable", never empty data.
 
 **Errors:** `{"error": {"code", "message", "request_id", "retryable"}}` · 422 invalid input · 401 no login / missing or wrong station token · 404 not found · 409 illegal transition or same ID with different content · 503 dependency down · identical duplicate → 200, no change.
 

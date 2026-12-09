@@ -214,3 +214,18 @@ def test_memory_down_keeps_the_case_resolved(client, new_case, analyzer):
 def test_bad_remember_body(client, new_case, change):
     case_id = resolved(client, new_case)
     assert client.post(f"/cases/{case_id}/remember", json=REMEMBER | change).status_code == 422
+
+
+# --- timeout -------------------------------------------------------------------------
+
+
+def test_analyzer_timeout_leaves_room_for_one_model_retry(monkeypatch):
+    """Spec §5: the model may be called twice (20 s each), so Cases waits 50 s, not 30."""
+    from app.analyzer_client import AnalyzerClient
+    from app.config import Settings
+
+    monkeypatch.delenv("ANALYZER_TIMEOUT_SECONDS", raising=False)
+    assert Settings.from_env().analyzer_timeout_seconds == 50
+    assert AnalyzerClient("http://analyzer").http.timeout.read == 50
+    monkeypatch.setenv("ANALYZER_TIMEOUT_SECONDS", "45")
+    assert Settings.from_env().analyzer_timeout_seconds == 45
