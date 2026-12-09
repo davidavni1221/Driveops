@@ -1,0 +1,24 @@
+name: station_clock_skew
+type: eval
+description: The station clock was an hour off; the pipeline found segments dated before the drive. Never seen before.
+disk_id: D-8707
+stages:
+  COPY:
+    inject:
+      - at: 0.2
+        lines:
+          - "WARN [copy] station clock skew seconds=-3605 source=ntp"
+  PIPELINE:
+    inject:
+      - at: 0.3
+        lines:
+          - "WARN [pipeline] segment timestamps before drive start count=48"
+expected:
+  failed_stage: COPY
+  evidence:
+    - "station clock skew seconds=-3605"
+    - "segment timestamps before drive start"
+  ruled_out: [UPLOAD]
+  owner_team: Station Support
+  cause: The station clock was an hour off, so copied files got wrong timestamps.
+  fix: Station Support fixed the station's time sync and the run was reprocessed.

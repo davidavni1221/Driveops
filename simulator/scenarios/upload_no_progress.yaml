@@ -23,3 +23,16 @@ expected:
     - "request timeout ms=30000"
     - "destination not responding"
   ruled_out: [COPY]
+  owner_team: Infrastructure
+  cause: The upload destination stopped answering, so the upload stalled with timeouts.
+  fix: Infrastructure restarted the upload gateway; the upload resumed and completed.
+history:
+  count: 9
+  reports:
+  - UPLOAD_NO_PROGRESS on {disk}
+  - Upload of {disk} stuck, no progress
+  - 'UPLOAD_NO_PROGRESS: upload stalled for {disk}'
+  fixes:
+  - Upload gateway was not answering. Infrastructure restarted it; upload finished.
+  - Destination timeouts. Gateway restarted by Infrastructure, upload resumed by itself.
+  - Upload endpoint overloaded; Infrastructure scaled it up. Upload completed.

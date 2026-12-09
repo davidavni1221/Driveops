@@ -21,3 +21,20 @@ expected:
     - "MANIFEST sensor=rear_cam files=0"
     - "rear_cam: device not responding"
   ruled_out: [UPLOAD, PIPELINE]
+  owner_team: Vehicle
+  cause: The rear camera stopped recording in the vehicle; copy, upload and pipeline only moved what was
+    on the disk.
+  fix: Vehicle team replaced the rear camera cable; the drive has no rear footage and cannot be recovered.
+history:
+  count: 5
+  requester_teams:
+  - DI
+  - Perception
+  reports:
+  - '{disk} — no rear camera footage.'
+  - '{disk}: rear cam folder is empty after ingestion'
+  - Rear camera missing for the whole drive on {disk}
+  fixes:
+  - Rear camera cable was loose; Vehicle team reseated it. Data for this drive cannot be recovered.
+  - Vehicle team replaced the rear camera. Told the requester the footage was never recorded.
+  - Camera connector corroded; replaced by Vehicle. Ingestion was fine.

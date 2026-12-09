@@ -23,6 +23,14 @@ def test_all_scenarios_exist():
         "no_space_on_station",
         "gps_sync_lost",
         "upload_403",
+        "radar_missing",
+        "can_bus_errors",
+        "pipeline_out_of_memory",
+        "copy_usb_degraded",
+        "upload_dns_failure",
+        "pipeline_disk_full",
+        "station_clock_skew",
+        "disk_verify_failed",
     }
 
 

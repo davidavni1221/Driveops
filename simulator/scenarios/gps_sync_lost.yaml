@@ -19,3 +19,6 @@ expected:
     - "gps time sync lost"
     - "timestamp drift sensor=gps"
   ruled_out: [UPLOAD]
+  owner_team: Vehicle
+  cause: The vehicle lost GPS time sync, so the pipeline dropped segments with bad timestamps.
+  fix: Vehicle team fixed the GPS antenna; segments with bad timestamps were dropped.

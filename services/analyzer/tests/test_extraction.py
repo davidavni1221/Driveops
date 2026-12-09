@@ -3,6 +3,7 @@
 import pytest
 
 from app.extraction import MAX_EXCERPT_LINES, STAGES, extract, template
+from generator.models import load_all
 
 T0 = "2026-12-12T10:00:00.000Z"
 
@@ -122,17 +123,8 @@ def test_empty_input():
 
 # --- every simulator scenario --------------------------------------------------------
 
-FAILURES = [
-    "rear_cam_missing",
-    "video_jumps",
-    "gibberish",
-    "upload_no_progress",
-    "copy_device_removed",
-    "pipeline_schema_unsupported",
-    "no_space_on_station",
-    "gps_sync_lost",
-    "upload_403",
-]
+# Every fault scenario, including those added later.
+FAILURES = sorted(n for n, s in load_all().items() if s.type != "healthy")
 
 
 def run_extract(run):

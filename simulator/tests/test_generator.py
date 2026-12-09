@@ -17,7 +17,13 @@ def scenario(**fields) -> Scenario:
         "name": "test",
         "type": "eval",
         "description": "test",
-        "expected": {"failed_stage": "COPY", "evidence": ["x"]},
+        "expected": {
+            "failed_stage": "COPY",
+            "evidence": ["x"],
+            "owner_team": "Station Support",
+            "cause": "a test cause",
+            "fix": "a test fix here",
+        },
     }
     return Scenario.model_validate(base | fields)
 
@@ -142,6 +148,8 @@ def test_manifest_override_and_checksum_mismatch():
         {"stages": {"COPY": {"outcom": "failed"}}},  # typo in a key
         {"stages": {"UPLOAD": {"outcome": "stalled"}}},  # stalled without seconds_between
         {"type": "ticket"},  # ticket without ticket text
+        {"history": {"count": 2, "reports": ["r"], "fixes": ["f"]}},  # eval: case_type missing
+        {"expected": {"failed_stage": "COPY", "evidence": ["x"]}},  # no owner_team, cause, fix
     ],
 )
 def test_invalid_scenario_is_rejected(fields):
