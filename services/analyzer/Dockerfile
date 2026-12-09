@@ -15,6 +15,8 @@ COPY shared /tmp/shared
 RUN pip install --no-cache-dir /tmp/shared && rm -rf /tmp/shared
 
 COPY services/analyzer/app ./app
+# Runbooks and past cases, loaded into RAGFlow by POST /knowledge/seed.
+COPY services/analyzer/knowledge ./knowledge
 
 # Run as a regular user, not root. /data holds this service's SQLite file.
 RUN useradd --create-home appuser && mkdir /data && chown appuser /data

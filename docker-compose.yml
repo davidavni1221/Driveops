@@ -30,6 +30,11 @@ services:
     build:
       context: .
       dockerfile: services/analyzer/Dockerfile
+    environment:
+      # RAGFlow runs in its own compose project on the same machine, port 9380.
+      RAGFLOW_URL: http://host.docker.internal:9380
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     volumes:
       - analyzer-data:/data
 
