@@ -33,6 +33,8 @@ def create_analysis(body: AnalysisRequest, request: Request, conn: Conn) -> Anal
         llm=state.llm,
         conn=conn,
         clock=state.clock,
+        langfuse=state.langfuse,
+        settings=state.settings,
     )
 
 

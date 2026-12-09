@@ -19,6 +19,14 @@ class Settings:
     llm_timeout_seconds: float = 20
     # If the model declines a request, the SDK retries it on this model. Empty = off.
     llm_fallback_model: str = "anthropic.claude-opus-4-8"
+    # Price per million tokens, for the cost shown in Langfuse. Check the Bedrock price
+    # page for your region; these are the list prices of the model.
+    llm_price_input: float = 4.0
+    llm_price_output: float = 20.0
+    # Langfuse (tracing). Keys from the Langfuse project settings. Empty = no tracing.
+    langfuse_public_key: str = ""
+    langfuse_secret_key: str = ""
+    langfuse_host: str = "https://cloud.langfuse.com"
     # RAGFlow's HTTP API (port 9380). On EC2 RAGFlow runs next to our containers.
     ragflow_url: str = "http://localhost:9380"
     # Created in RAGFlow's UI (avatar → API). Empty → the memory is "not configured".
@@ -42,6 +50,11 @@ class Settings:
             llm_effort=os.getenv("LLM_EFFORT", cls.llm_effort),
             llm_timeout_seconds=float(os.getenv("LLM_TIMEOUT_SECONDS", cls.llm_timeout_seconds)),
             llm_fallback_model=os.getenv("LLM_FALLBACK_MODEL", cls.llm_fallback_model),
+            llm_price_input=float(os.getenv("LLM_PRICE_INPUT", cls.llm_price_input)),
+            llm_price_output=float(os.getenv("LLM_PRICE_OUTPUT", cls.llm_price_output)),
+            langfuse_public_key=os.getenv("LANGFUSE_PUBLIC_KEY", ""),
+            langfuse_secret_key=os.getenv("LANGFUSE_SECRET_KEY", ""),
+            langfuse_host=os.getenv("LANGFUSE_HOST", cls.langfuse_host),
             ragflow_url=os.getenv("RAGFLOW_URL", cls.ragflow_url),
             ragflow_api_key=os.getenv("RAGFLOW_API_KEY", ""),
             runbooks_dataset=os.getenv("RAGFLOW_RUNBOOKS_DATASET", cls.runbooks_dataset),
