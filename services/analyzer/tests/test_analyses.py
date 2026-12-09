@@ -2,14 +2,21 @@
 
 import pytest
 from fake_ragflow import FakeRagflow
-from fakes import FakeLLM, FakeTelemetry
+from fakes import FakeLLM, FakeTelemetry, an_investigation
 from fastapi.testclient import TestClient
 
 from app.config import Settings
-from app.llm import AiUnavailableError
+from app.extraction import extract
+from app.llm import AiUnavailableError, Evidence
 from app.main import create_app
 
 SETTINGS = Settings(ragflow_api_key="test-key")
+
+
+def citing(run, text: str):
+    """An answer whose one citation is the excerpt line that contains `text`."""
+    ex = next(e for e in extract(run.logs).excerpts if text in e.text)
+    return an_investigation(evidence=[Evidence(stage=ex.stage, line=ex.line, quote=text)])
 
 
 @pytest.fixture
@@ -19,7 +26,7 @@ def world(generated):
         "run": run,
         "telemetry": FakeTelemetry([run]),
         "ragflow": FakeRagflow(),
-        "llm": FakeLLM(),
+        "llm": FakeLLM(citing(run, "MANIFEST sensor=rear_cam files=0")),
     }
 
 
@@ -53,7 +60,8 @@ def test_investigation_is_stored_and_readable(client, world):
     assert response.status_code == 201
     analysis = response.json()
     assert analysis["id"].startswith("A-")
-    assert analysis["case_id"] == "C-7" and analysis["status"] == "DONE"
+    assert analysis["case_id"] == "C-7" and analysis["status"] == "VALIDATED"
+    assert analysis["attempts"] == 1 and analysis["problems"] == []
     assert analysis["output"]["failed_stage"] == "VEHICLE"
     assert analysis["model"] == "fake-model" and analysis["prompt_version"]
     assert "empty_sensor:rear_cam" in analysis["fingerprint"]
@@ -142,3 +150,50 @@ def test_bad_request_is_422(client, world, change):
 def test_request_id_reaches_telemetry(client, world):
     client.post("/analyses", json=a_request(world), headers={"X-Request-ID": "req-9"})
     assert all(r.headers["X-Request-ID"] == "req-9" for r in world["telemetry"].requests)
+
+
+# --- validation and the one retry --------------------------------------------------
+
+INVENTED = an_investigation(evidence=[Evidence(stage="COPY", line=99999, quote="made up line")])
+
+
+def test_invalid_answer_is_retried_once_with_the_problems(client, world):
+    good = world["llm"].answers[0]
+    world["llm"].answers = [INVENTED, good]
+    analysis = client.post("/analyses", json=a_request(world)).json()
+    assert analysis["status"] == "VALIDATED" and analysis["attempts"] == 2
+    assert analysis["problems"] == [] and analysis["output"] == good.model_dump()
+    first, second = world["llm"].calls
+    assert "<validation_feedback>" not in first[1]
+    assert second[1].startswith(first[1])  # same prompt, plus the feedback
+    assert "COPY line 99999): this line was not in the logs block" in second[1]
+    assert analysis["usage"]["input_tokens"] == 200  # both attempts counted
+
+
+def test_second_invalid_answer_is_rejected_and_kept(client, world):
+    world["llm"].answers = [INVENTED]
+    analysis = client.post("/analyses", json=a_request(world)).json()
+    assert len(world["llm"].calls) == 2  # one retry, not more
+    assert analysis["status"] == "REJECTED" and analysis["attempts"] == 2
+    assert analysis["problems"] == [
+        "evidence 1 (COPY line 99999): this line was not in the logs block"
+    ]
+    stored = client.get(f"/analyses/{analysis['id']}").json()
+    assert stored["status"] == "REJECTED" and stored["problems"] == analysis["problems"]
+
+
+def test_refs_are_checked_against_what_the_memory_returned(client, world):
+    good = world["llm"].answers[0]
+    used = good.model_copy(update={"runbook_refs": ["vehicle#empty-sensor-in-the-manifest"]})
+    world["llm"].answers = [used]
+    analysis = client.post("/analyses", json=a_request(world)).json()
+    assert analysis["status"] == "VALIDATED" and analysis["attempts"] == 1
+
+
+def test_without_memory_no_ref_can_be_valid(client, world):
+    world["ragflow"].down = True
+    good = world["llm"].answers[0]
+    world["llm"].answers = [good.model_copy(update={"past_cases": ["H-001"]})]
+    analysis = client.post("/analyses", json=a_request(world)).json()
+    assert analysis["status"] == "REJECTED"
+    assert analysis["problems"] == ["past case 'H-001' was not given in <past_cases>"]

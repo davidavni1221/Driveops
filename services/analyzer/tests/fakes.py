@@ -67,10 +67,11 @@ def an_investigation(**changes) -> Investigation:
 
 
 class FakeLLM:
-    """Records the prompt and returns a fixed answer, or raises a given error."""
+    """Records the prompts and returns the queued answers in order (the last one repeats),
+    or raises a given error."""
 
-    def __init__(self, answer: Investigation | None = None, error: Exception | None = None):
-        self.answer = answer or an_investigation()
+    def __init__(self, *answers: Investigation, error: Exception | None = None):
+        self.answers = list(answers) or [an_investigation()]
         self.error = error
         self.calls: list[tuple[str, str]] = []
 
@@ -78,4 +79,5 @@ class FakeLLM:
         self.calls.append((system, user))
         if self.error:
             raise self.error
-        return Generation(self.answer, "fake-model", {"input_tokens": 1, "output_tokens": 1})
+        answer = self.answers[min(len(self.calls), len(self.answers)) - 1]
+        return Generation(answer, "fake-model", {"input_tokens": 100, "output_tokens": 10})

@@ -3,7 +3,9 @@ CREATE TABLE IF NOT EXISTS analyses (
     id             TEXT PRIMARY KEY,
     case_id        TEXT NOT NULL,
     run_id         TEXT NOT NULL,
-    status         TEXT NOT NULL,          -- DONE (VALIDATED/REJECTED come with validation)
+    status         TEXT NOT NULL,          -- VALIDATED | REJECTED
+    attempts       INTEGER NOT NULL,       -- 1, or 2 after a retry
+    problems       TEXT NOT NULL,          -- what the validator found, JSON list
     output         TEXT NOT NULL,          -- the model's answer, JSON
     memory         TEXT NOT NULL,          -- what the memory returned, JSON
     prompt_version TEXT NOT NULL,

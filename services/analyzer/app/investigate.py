@@ -1,6 +1,6 @@
-"""One investigation, end to end: fetch → extract → retrieve → generate → store.
+"""One investigation, end to end: fetch → extract → retrieve → generate → validate → store.
 
-Validation of the citations (step 5) and the Langfuse trace (step 6) plug in here later.
+The Langfuse trace (next step) plugs in here later.
 """
 
 import json
@@ -17,6 +17,7 @@ from app.knowledge import Knowledge, SearchResult
 from app.llm import LLM, Investigation
 from app.prompt import PROMPT_VERSION, SYSTEM, build_user_message
 from app.telemetry_client import TelemetryClient
+from app.validation import feedback, validate
 from shared.errors import AppError, NotFoundError
 
 logger = logging.getLogger(__name__)
@@ -46,7 +47,11 @@ class Analysis(BaseModel):
     id: str
     case_id: str
     run_id: str
-    status: str
+    # VALIDATED: every citation checked out (on the first or second try).
+    # REJECTED: the second answer still had problems; kept for the record, not shown as fact.
+    status: Literal["VALIDATED", "REJECTED"]
+    attempts: int
+    problems: list[str]
     output: Investigation
     memory: Memory
     fingerprint: list[str]
@@ -89,13 +94,28 @@ def run_investigation(
         "station_id": run.get("station_id"),
         "disk_id": run.get("disk_id"),
     }
-    generation = llm.generate(SYSTEM, build_user_message(case, extraction, memory))
+    user = build_user_message(case, extraction, memory)
+    allowed_refs = {h.ref for h in memory.runbooks} if memory else set()
+    allowed_cases = {h.case_id for h in memory.incidents} if memory else set()
+
+    generation = llm.generate(SYSTEM, user)
+    usage = dict(generation.usage)
+    attempts = 1
+    problems = validate(generation.output, extraction, allowed_refs, allowed_cases)
+    if problems:
+        logger.info("answer rejected, retrying once: %s", problems)
+        generation = llm.generate(SYSTEM, user + feedback(problems))
+        usage = {k: round(usage.get(k, 0) + v, 2) for k, v in generation.usage.items()}
+        attempts = 2
+        problems = validate(generation.output, extraction, allowed_refs, allowed_cases)
 
     analysis = Analysis(
         id=f"A-{uuid.uuid4().hex[:12]}",
         case_id=request.case_id,
         run_id=request.run_id,
-        status="DONE",
+        status="REJECTED" if problems else "VALIDATED",
+        attempts=attempts,
+        problems=problems,
         output=generation.output,
         memory=Memory(
             available=memory is not None,
@@ -106,7 +126,7 @@ def run_investigation(
         fingerprint=extraction.fingerprint,
         prompt_version=PROMPT_VERSION,
         model=generation.model,
-        usage=generation.usage,
+        usage=usage,
         created_at=clock(),
     )
     _save(conn, analysis)
@@ -117,13 +137,16 @@ def _save(conn: sqlite3.Connection, a: Analysis) -> None:
     memory = a.memory.model_dump() | {"fingerprint": a.fingerprint}
     with db.write_transaction(conn):
         conn.execute(
-            "INSERT INTO analyses (id, case_id, run_id, status, output, memory, prompt_version,"
-            " model, usage, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO analyses (id, case_id, run_id, status, attempts, problems, output,"
+            " memory, prompt_version, model, usage, created_at)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 a.id,
                 a.case_id,
                 a.run_id,
                 a.status,
+                a.attempts,
+                json.dumps(a.problems),
                 a.output.model_dump_json(),
                 json.dumps(memory),
                 a.prompt_version,
@@ -144,6 +167,8 @@ def get_analysis(conn: sqlite3.Connection, analysis_id: str) -> Analysis:
         case_id=row["case_id"],
         run_id=row["run_id"],
         status=row["status"],
+        attempts=row["attempts"],
+        problems=json.loads(row["problems"]),
         output=Investigation.model_validate_json(row["output"]),
         memory=Memory.model_validate(memory),
         fingerprint=memory.get("fingerprint", []),
