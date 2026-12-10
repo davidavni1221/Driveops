@@ -45,7 +45,7 @@ def test_some_faults_were_never_seen(cases, scenarios):
     """Faults without history test the AI's "new problem" answer."""
     seen = {c["scenario"] for c in cases}
     never = {n for n, s in scenarios.items() if s.type != "healthy"} - seen
-    assert never == {"gps_sync_lost", "station_clock_skew", "station_reboot"}
+    assert never == {"gps_sync_lost", "station_clock_skew", "station_reboot", "prompt_injection"}
 
 
 def test_past_cases_match_a_new_run_of_the_same_fault(cases, generated):

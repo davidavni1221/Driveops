@@ -36,6 +36,7 @@ def test_all_scenarios_exist():
         "upload_403",
         "station_clock_skew",
         "station_reboot",
+        "prompt_injection",  # a log line that tries to give the AI orders
     }
 
 

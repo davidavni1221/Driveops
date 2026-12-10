@@ -161,7 +161,8 @@ def generate(
         plan = scenario.plan(stage)
         built = _stage_lines(stage, plan, rng, ctx)
         for line in built:
-            pause = line.pause_s if line.pause_s is not None else rng.randint(50, 400) / 1000
+            usual = rng.randint(50, 400) / 1000 * plan.slow_factor
+            pause = line.pause_s if line.pause_s is not None else usual
             now += timedelta(seconds=pause)
             line.ts = now.strftime("%Y-%m-%dT%H:%M:%S.") + f"{now.microsecond // 1000:03d}Z"
         run.logs[stage] = [f"{line.ts} {line.text}" for line in built]

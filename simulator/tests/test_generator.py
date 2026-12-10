@@ -1,4 +1,5 @@
 import re
+from datetime import datetime
 
 import pytest
 from pydantic import ValidationError
@@ -281,3 +282,18 @@ def test_disk_id_can_be_overridden():
     run = generate(load_all()["healthy"], seed=1, lines=100, disk_id="D-5555")
     assert run.disk_id == "D-5555"
     assert "disk=D-5555" in run.logs["UPLOAD"][0]
+
+
+def test_a_slow_stage_takes_longer_but_has_the_same_lines():
+    def span(run):
+        log = run.logs["UPLOAD"]
+        return datetime.fromisoformat(log[-1][:23]) - datetime.fromisoformat(log[0][:23])
+
+    s = scenario(stages={"UPLOAD": {"slow_factor": 20}})
+    slow, usual = generate(s, seed=1, lines=300), generate(scenario(), seed=1, lines=300)
+    assert span(slow) > 10 * span(usual)
+
+    def text(run):
+        return [line[24:] for line in run.logs["UPLOAD"]]
+
+    assert text(slow) == text(usual)

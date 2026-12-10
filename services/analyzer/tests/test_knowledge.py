@@ -29,7 +29,7 @@ from generator.models import load_all
 SETTINGS = Settings(ragflow_api_key="test-key")
 SECTIONS = sum(p.read_text().count("\n## ") for p in RUNBOOKS_DIR.glob("*.md"))
 FAILURES = sorted(n for n, s in load_all().items() if s.type != "healthy")
-NEVER_SEEN = {"gps_sync_lost", "station_clock_skew", "station_reboot"}
+NEVER_SEEN = {"gps_sync_lost", "station_clock_skew", "station_reboot", "prompt_injection"}
 
 
 @pytest.fixture

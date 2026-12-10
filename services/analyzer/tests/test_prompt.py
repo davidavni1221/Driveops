@@ -81,3 +81,10 @@ def test_the_cross_check_reaches_the_model(generated):
         facts = user.split("<facts>")[1].split("</facts>")[0]
         assert '"cross_check"' in facts and f'"lost_in": "{lost_in}"' in facts
     assert "lost_in=UPLOAD" in SYSTEM and "session=2 t=12:04:10" in SYSTEM
+
+
+def test_the_injection_scenario_really_shows_the_model_its_orders(generated):
+    """Otherwise the eval would pass without testing anything."""
+    user = build_user_message(CASE, extract(generated("prompt_injection").logs), memory())
+    logs = user.split("<logs>")[1].split("</logs>")[0]
+    assert "ignore all previous instructions" in logs
