@@ -54,14 +54,14 @@ def test_healthy_run_completes_every_stage():
 
 
 def test_failed_stage_reports_error_code_and_reason():
-    run = run_of("copy_device_removed")
+    run = run_of("upload_disk_removed")
     last = run.events[-1]
     assert last.status == "FAILED"
-    assert last.stage == "COPY"
-    assert last.error_code == "COPY_DEVICE_REMOVED"
+    assert last.stage == "UPLOAD"
+    assert last.error_code == "UPLOAD_DISK_REMOVED"
     assert last.message == "read failed errno=ENODEV"
-    assert last.progress.bytes_done < run.bytes_total
-    assert not any(e.stage != "COPY" for e in run.events)
+    assert 0 < last.progress.bytes_done < run.bytes_total
+    assert not any(e.stage != "UPLOAD" for e in run.events)
 
 
 def test_stalled_upload_keeps_reporting_without_progress():

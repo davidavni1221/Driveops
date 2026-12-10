@@ -1,34 +1,36 @@
 name: radar_missing
 type: ticket
-description: The radar stopped sending frames in the vehicle. Ingestion itself is fine.
+description: The radar stopped sending frames in the vehicle in the middle of the second drive.
 disk_id: D-8101
+sessions: 3
 ticket:
   team: Perception
-  text: "D-8101 — no radar data in the whole drive."
+  text: "D-8101 — no radar data in session {session} from {time} on."
 stages:
-  COPY:
-    manifest:
-      radar: {files: 0, bytes: 0}
+  UPLOAD:
+    gaps:
+      - {sensor: radar, session: 2, at: 0.3, reason: not_on_disk}
     inject:
-      - at: 0.12
+      - session: 2
+        at: 0.3
         lines:
-          - "WARN [copy] recorder: radar: no frames on bus since=10:41:22"
-          - "WARN [copy] recorder: radar: no frames on bus since=10:41:22 retry=1"
+          - "WARN [upload] recorder: radar: no frames on bus channel=2"
+          - "WARN [upload] recorder: radar: no frames on bus channel=2 retry=1"
 expected:
   failed_stage: VEHICLE
   evidence:
-    - "MANIFEST sensor=radar files=0"
     - "radar: no frames on bus"
+    - "missing=radar:not_on_disk"
   ruled_out: [UPLOAD, PIPELINE]
   owner_team: Vehicle
-  cause: The radar stopped sending frames in the vehicle; there was nothing to copy.
-  fix: Vehicle team replaced the radar power connector; the drive has no radar data.
+  cause: The radar stopped sending frames in the vehicle during the drive; there was nothing to upload.
+  fix: Vehicle team replaced the radar power connector; the missing radar data cannot be recovered.
 history:
   count: 3
   requester_teams: [Perception]
   reports:
-    - "{disk} — no radar data in the whole drive."
-    - "Radar folder empty on {disk}"
+    - "{disk} — no radar data in part of the drive."
+    - "Radar folder half empty on {disk}"
   fixes:
-    - "Radar was not powered. Vehicle team replaced the connector; data cannot be recovered."
+    - "Radar lost power in the vehicle. Vehicle team replaced the connector; data cannot be recovered."
     - "Radar unit faulty, swapped by Vehicle. Ingestion was fine."

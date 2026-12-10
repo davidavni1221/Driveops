@@ -1,38 +1,39 @@
 name: upload_no_progress
 type: alert
-description: The upload destination stops answering; the upload log ends in timeouts.
+description: The station's network went down in the middle of the second drive; the upload log ends in timeouts.
 disk_id: D-4410
+sessions: 2
 # No error_code: nobody reports this failure, Telemetry detects the stall itself.
 alert_code: UPLOAD_NO_PROGRESS
 stages:
   UPLOAD:
     outcome: stalled
     inject:
-      - at: 1
+      - session: 2
+        at: 0.6
         seconds_between: 30
         lines:
-          - "WARN [upload] request timeout ms=30000 chunk=5120"
-          - "WARN [upload] retrying chunk=5120 attempt=1"
-          - "WARN [upload] request timeout ms=30000 chunk=5120"
-          - "WARN [upload] retrying chunk=5120 attempt=2"
-          - "WARN [upload] request timeout ms=30000 chunk=5120"
+          - "WARN [upload] request timeout ms=30000 offset=5368709120"
+          - "WARN [upload] retrying offset=5368709120 attempt=1"
+          - "WARN [upload] request timeout ms=30000 offset=5368709120"
+          - "WARN [upload] retrying offset=5368709120 attempt=2"
+          - "WARN [upload] request timeout ms=30000 offset=5368709120"
           - "WARN [upload] destination not responding retries=2"
 expected:
   failed_stage: UPLOAD
   evidence:
     - "request timeout ms=30000"
     - "destination not responding"
-  ruled_out: [COPY]
   owner_team: Infrastructure
   cause: The upload destination stopped answering, so the upload stalled with timeouts.
-  fix: Infrastructure restarted the upload gateway; the upload resumed and completed.
+  fix: Infrastructure restored the station's network; the upload resumed and completed.
 history:
   count: 9
   reports:
-  - UPLOAD_NO_PROGRESS on {disk}
-  - Upload of {disk} stuck, no progress
-  - 'UPLOAD_NO_PROGRESS: upload stalled for {disk}'
+    - "UPLOAD_NO_PROGRESS on {disk}"
+    - "Upload of {disk} stuck, no progress"
+    - "UPLOAD_NO_PROGRESS: upload stalled for {disk}"
   fixes:
-  - Upload gateway was not answering. Infrastructure restarted it; upload finished.
-  - Destination timeouts. Gateway restarted by Infrastructure, upload resumed by itself.
-  - Upload endpoint overloaded; Infrastructure scaled it up. Upload completed.
+    - "Station network was down. Infrastructure restored it; upload finished."
+    - "Destination timeouts. Gateway restarted by Infrastructure, upload resumed by itself."
+    - "Upload endpoint overloaded; Infrastructure scaled it up. Upload completed."

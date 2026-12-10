@@ -6,13 +6,13 @@ description: >
 disk_id: D-6020
 alert_code: PIPELINE_SCHEMA_UNSUPPORTED
 stages:
-  COPY:
+  UPLOAD:
     header: {firmware: "8.0.0", schema: "4.2"}
   PIPELINE:
     outcome: failed
     error_code: PIPELINE_SCHEMA_UNSUPPORTED
     inject:
-      - at: 1
+      - at: 0
         lines:
           - "ERROR [pipeline] unsupported schema version=4.2 supported=4.0,4.1"
 expected:
@@ -27,8 +27,8 @@ expected:
 history:
   count: 4
   reports:
-  - PIPELINE_SCHEMA_UNSUPPORTED on {disk}
-  - 'Pipeline rejected {disk}: unsupported schema version'
+    - "PIPELINE_SCHEMA_UNSUPPORTED on {disk}"
+    - "Pipeline rejected {disk}: unsupported schema version"
   fixes:
-  - New firmware schema. Data Engineering deployed support for it and reprocessed.
-  - Schema version from the new firmware was not supported. Pipeline updated, run reprocessed.
+    - "New firmware schema. Data Engineering deployed support for it and reprocessed."
+    - "Schema version from the new firmware was not supported. Pipeline updated, run reprocessed."

@@ -1,0 +1,37 @@
+name: gps_hole
+type: ticket
+description: >
+  The GPS was uploaded in full, but the pipeline failed to align a minute and a half of
+  GPS samples with the cameras and dropped them.
+disk_id: D-7240
+sessions: 2
+ticket:
+  team: Mapping
+  text: "D-7240 — there is a hole in the GPS track in session {session} from {time}."
+stages:
+  PIPELINE:
+    gaps:
+      - {sensor: gps, session: 1, at: 0.5, seconds: 90, reason: sync_failed}
+    inject:
+      - at: 0.5
+        lines:
+          - "WARN [pipeline] gps alignment failed reason=interpolation_window_exceeded window_ms=500"
+          - "WARN [pipeline] gps samples dropped until realignment"
+expected:
+  failed_stage: PIPELINE
+  evidence:
+    - "gps alignment failed reason=interpolation_window_exceeded"
+    - "empty=gps:sync_failed"
+  ruled_out: [UPLOAD]
+  owner_team: Data Engineering
+  cause: The pipeline could not align GPS samples with the cameras and dropped them; the upload had the full GPS.
+  fix: Data Engineering widened the alignment window and reprocessed the session; the GPS track is complete.
+history:
+  count: 2
+  requester_teams: [Mapping]
+  reports:
+    - "{disk} — hole in the GPS track."
+    - "GPS missing for a minute or two on {disk}"
+  fixes:
+    - "Pipeline dropped GPS samples it could not align. Window widened, session reprocessed."
+    - "GPS alignment failure in the pipeline; upload was complete. Reprocessed by Data Engineering."

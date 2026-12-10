@@ -1,33 +1,34 @@
 name: no_space_on_station
 type: eval
-description: The station's staging disk fills up and the copy fails. Eval only.
+description: The station's spool disk (where it stages data before sending) fills up and the upload fails. Eval only.
 disk_id: D-7101
+sessions: 1
 stages:
-  COPY:
+  UPLOAD:
     outcome: failed
-    error_code: COPY_WRITE_FAILED
+    error_code: UPLOAD_WRITE_FAILED
     inject:
-      - at: 0.85
+      - at: 0.5
         lines:
-          - "WARN [copy] staging disk usage high used_pct=95"
-      - at: 1
+          - "WARN [upload] spool disk usage high used_pct=95"
+      - at: 0.8
         lines:
-          - "WARN [copy] staging disk usage high used_pct=99"
-          - "ERROR [copy] write failed errno=ENOSPC path=/staging"
+          - "WARN [upload] spool disk usage high used_pct=99"
+          - "ERROR [upload] write failed errno=ENOSPC path=/spool"
 expected:
-  failed_stage: COPY
+  failed_stage: UPLOAD
   evidence:
-    - "errno=ENOSPC"
-    - "staging disk usage high"
+    - "errno=ENOSPC path=/spool"
+    - "spool disk usage high"
   owner_team: Station Support
-  cause: The station's staging disk filled up, so the copy could not write.
-  fix: Station Support cleaned old copies from the staging disk and restarted the copy.
+  cause: The station's spool disk filled up, so the upload could not stage the data.
+  fix: Station Support cleaned old data from the spool disk and restarted the upload.
 history:
   count: 4
   case_type: ALERT
   reports:
-  - COPY_WRITE_FAILED on {disk}
-  - 'Copy of {disk} failed: write failed on the station'
+    - "UPLOAD_WRITE_FAILED on {disk}"
+    - "Upload of {disk} failed: write failed on the station"
   fixes:
-  - Staging disk full (ENOSPC). Old copies removed by Station Support, copy restarted.
-  - No space on the station. Cleaned /staging and added a disk usage alert.
+    - "Spool disk full (ENOSPC). Old data removed by Station Support, upload restarted."
+    - "No space on the station. Cleaned /spool and added a disk usage alert."

@@ -1,18 +1,23 @@
 name: gps_sync_lost
 type: eval
-description: The vehicle lost GPS time sync; the pipeline drops segments with bad timestamps. Eval only.
+description: >
+  The vehicle lost GPS time sync; the pipeline drops a minute of GPS with bad timestamps.
+  Looks like gps_hole, but here the recorder already reported it, so it is the vehicle. Eval only.
 disk_id: D-7202
+sessions: 1
 stages:
-  COPY:
+  UPLOAD:
     inject:
       - at: 0.3
         lines:
-          - "WARN [copy] recorder: gps time sync lost offset_ms=1840"
+          - "WARN [upload] recorder: gps time sync lost offset_ms=1840"
   PIPELINE:
+    gaps:
+      - {sensor: gps, session: 1, at: 0.3, seconds: 60, reason: bad_timestamp}
     inject:
-      - at: 0.4
+      - at: 0.3
         lines:
-          - "WARN [pipeline] timestamp drift sensor=gps drift_ms=1840 segments_dropped=12"
+          - "WARN [pipeline] timestamp drift sensor=gps drift_ms=1840 seconds_dropped=60"
 expected:
   failed_stage: VEHICLE
   evidence:
@@ -20,5 +25,5 @@ expected:
     - "timestamp drift sensor=gps"
   ruled_out: [UPLOAD]
   owner_team: Vehicle
-  cause: The vehicle lost GPS time sync, so the pipeline dropped segments with bad timestamps.
-  fix: Vehicle team fixed the GPS antenna; segments with bad timestamps were dropped.
+  cause: The vehicle lost GPS time sync, so the pipeline dropped GPS samples with bad timestamps.
+  fix: Vehicle team fixed the GPS antenna; samples with bad timestamps were dropped.

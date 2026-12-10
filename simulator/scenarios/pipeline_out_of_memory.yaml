@@ -1,14 +1,16 @@
 name: pipeline_out_of_memory
 type: alert
-description: A pipeline worker ran out of memory on a heavy segment and was killed.
+description: A pipeline worker ran out of memory on a heavy part of the second drive and was killed.
 disk_id: D-8303
+sessions: 2
 alert_code: PIPELINE_OOM
 stages:
   PIPELINE:
     outcome: failed
     error_code: PIPELINE_OOM
     inject:
-      - at: 1
+      - session: 2
+        at: 0.7
         lines:
           - "WARN [pipeline] memory usage high used_mb=15100 limit_mb=16000"
           - "ERROR [pipeline] worker killed reason=out_of_memory segment=2211"
@@ -17,7 +19,7 @@ expected:
   evidence:
     - "worker killed reason=out_of_memory"
     - "memory usage high"
-  ruled_out: [COPY, UPLOAD]
+  ruled_out: [UPLOAD]
   owner_team: Data Engineering
   cause: A pipeline worker ran out of memory on a heavy segment and was killed.
   fix: Data Engineering raised the worker memory limit and reprocessed the run.

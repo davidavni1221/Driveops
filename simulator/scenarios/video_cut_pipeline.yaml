@@ -1,0 +1,38 @@
+name: video_cut_pipeline
+type: ticket
+description: >
+  Same complaint as video_jumps, different cause: the upload is complete, but the pipeline's
+  decoder failed on a corrupted frame and skipped half a minute of front camera.
+disk_id: D-2190
+sessions: 3
+ticket:
+  team: Perception
+  text: "D-2190 — the front camera video is cut in session {session} around {time}, about half a minute is gone."
+stages:
+  PIPELINE:
+    gaps:
+      - {sensor: front_cam, session: 3, at: 0.55, seconds: 34, reason: decode_failed}
+    inject:
+      - session: 3
+        at: 0.55
+        lines:
+          - "WARN [pipeline] decoder error sensor=front_cam codec=h265 error=corrupt_nal_unit"
+          - "WARN [pipeline] decoder restart sensor=front_cam skipping_to=next_keyframe"
+expected:
+  failed_stage: PIPELINE
+  evidence:
+    - "decoder error sensor=front_cam codec=h265"
+    - "empty=front_cam:decode_failed"
+  ruled_out: [UPLOAD]
+  owner_team: Data Engineering
+  cause: The pipeline's decoder failed on a corrupted frame and skipped to the next keyframe; the upload was complete.
+  fix: Data Engineering fixed the decoder's error recovery and reprocessed the session; the footage is back.
+history:
+  count: 3
+  requester_teams: [Perception, DI]
+  reports:
+    - "{disk} — the front camera video is cut for about half a minute."
+    - "Part of the front camera missing on {disk}"
+  fixes:
+    - "Decoder skipped to the next keyframe after a corrupted frame. Reprocessed by Data Engineering; footage restored."
+    - "h265 decoder error in the pipeline. Data on the upload was complete; session reprocessed."

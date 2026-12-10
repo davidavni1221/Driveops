@@ -1,0 +1,25 @@
+name: station_reboot
+type: eval
+description: >
+  The station machine lost power and rebooted in the middle of the upload. A machine
+  fault, not a network one. Never seen before.
+disk_id: D-8909
+sessions: 2
+stages:
+  UPLOAD:
+    outcome: failed
+    error_code: UPLOAD_INTERRUPTED
+    inject:
+      - session: 1
+        at: 0.55
+        lines:
+          - "WARN [upload] power supply voltage low volts=10.9 expected_min=11.5"
+          - "ERROR [upload] station agent restarted reason=power_loss uptime_s=12"
+expected:
+  failed_stage: UPLOAD
+  evidence:
+    - "power supply voltage low"
+    - "station agent restarted reason=power_loss"
+  owner_team: Station Support
+  cause: The station machine lost power and rebooted, so the upload was cut off.
+  fix: Station Support replaced the station's power supply and resumed the upload.

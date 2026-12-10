@@ -112,7 +112,7 @@ class Sender:
                 {
                     "requester_team": scenario.ticket.team,
                     "disk_id": run.disk_id,
-                    "description": scenario.ticket.text,
+                    "description": run.ticket_text,
                 },
             )
             sim.ticket_case_id = response.json()["case_id"]

@@ -1,0 +1,34 @@
+name: upload_slow
+type: ticket
+description: >
+  The station's fiber line was down, so it uploaded over the backup LTE link, about
+  twenty times slower. Nothing is lost; the data just arrived late.
+disk_id: D-8404
+ticket:
+  team: Mapping
+  text: "D-8404 — the drive from Sunday arrived a day late."
+stages:
+  UPLOAD:
+    inject:
+      - at: 0.1
+        lines:
+          - "WARN [upload] uplink degraded link=lte expected=fiber"
+          - "WARN [upload] throughput low mbps=3.8 expected_min=80"
+expected:
+  failed_stage: UPLOAD
+  evidence:
+    - "uplink degraded link=lte expected=fiber"
+    - "throughput low mbps=3.8"
+  ruled_out: [PIPELINE]
+  owner_team: Infrastructure
+  cause: The station's fiber line was down, so the upload ran over the slow backup LTE link.
+  fix: Infrastructure repaired the station's fiber line; uploads are back to normal speed.
+history:
+  count: 3
+  requester_teams: [Mapping, Perception]
+  reports:
+    - "{disk} — the drive arrived a day late."
+    - "Why did {disk} take so long to arrive?"
+  fixes:
+    - "Station fiber was down; upload fell back to LTE. Infrastructure fixed the line."
+    - "Slow upload over the backup link. Fiber repaired by Infrastructure."
