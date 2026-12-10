@@ -199,6 +199,16 @@ def rank_incident_chunks(chunks: list[dict], fingerprint: list[str]) -> list[Inc
 # --- the service -------------------------------------------------------------------
 
 
+def document_state(doc: dict) -> str:
+    """READY, FAILED or WAITING. RAGFlow 1.0 reports ingestion_status; older versions run."""
+    state = str(doc.get("ingestion_status") or doc.get("run") or "").upper()
+    if state in ("DONE", "COMPLETED"):
+        return "READY"
+    if state.startswith("FAIL"):
+        return "FAILED"
+    return "WAITING"
+
+
 class Knowledge:
     def __init__(self, client: RagflowClient, settings: Settings):
         self.client = client
@@ -239,11 +249,11 @@ class Knowledge:
         out = {}
         for name in (self.settings.runbooks_dataset, self.settings.incidents_dataset):
             docs = self.client.documents(self.client.dataset_id(name))
-            runs = [str(d.get("run", "")).upper() for d in docs]
+            states = [document_state(d) for d in docs]
             out[name] = {
                 "documents": len(docs),
-                "ready": runs.count("DONE"),
-                "failed": runs.count("FAIL"),
+                "ready": states.count("READY"),
+                "failed": states.count("FAILED"),
             }
         return out
 

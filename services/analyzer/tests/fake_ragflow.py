@@ -13,6 +13,7 @@ import httpx
 from app.ragflow import RagflowClient
 
 API_KEY = "test-key"
+INGESTION = {"UNSTART": "PENDING", "DONE": "COMPLETED", "FAIL": "FAILED"}
 
 
 def words(text: str) -> set[str]:
@@ -58,11 +59,15 @@ class FakeRagflow:
         dataset, kind, doc_id = match.groups()
         if kind == "documents" and method == "GET":
             docs = [
-                {"id": i, "name": d["name"], "run": d["run"]}
+                {"id": i, "name": d["name"], "ingestion_status": INGESTION[d["run"]]}
                 for i, d in self.docs.items()
                 if d["dataset"] == dataset
             ]
-            return self.ok({"docs": docs, "total": len(docs)})
+            # Like RAGFlow 1.0: pages of at most 100; a bigger page_size gives 10.
+            size = int(request.url.params.get("page_size", 30))
+            size = size if size <= 100 else 10
+            start = (int(request.url.params.get("page", 1)) - 1) * size
+            return self.ok({"docs": docs[start : start + size], "total": len(docs)})
         if kind == "documents" and method == "POST":
             name, text = self.parse_upload(request)
             doc_id = f"doc-{len(self.docs)}"

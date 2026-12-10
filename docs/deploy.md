@@ -91,7 +91,19 @@ ssh -i ~/.ssh/david-ragflow.pem -L 8080:localhost:80 ubuntu@<EC2_HOST>
 # ואז בדפדפן: http://localhost:8080
 ```
 
-שם יוצרים פעם אחת את שני ה־`datasets` (`drivetrace-runbooks`, `drivetrace-incidents`, הטמעה `Bedrock Titan`) ומפתח `API`.
+שם, פעם אחת:
+
+1. בהגדרות המשתמש ← `Model providers` ← `Set default models`: בודקים שיש מודל ב־`Embedding` (`Bedrock Titan`).
+2. יוצרים שתי ספריות ידע (`Dataset`), בדיוק בשמות האלה: `drivetrace-runbooks` ו־`drivetrace-incidents`. מודל ההטמעה `Bedrock Titan`, שיטת החלוקה `General`. הקוד לא יוצר אותן בעצמו: בלעדיהן הטעינה מחזירה `503 KNOWLEDGE_NOT_CONFIGURED`.
+3. בהגדרות המשתמש ← `API`: יוצרים מפתח, ומכניסים אותו ל־`RAGFLOW_API_KEY` ב־`.env`.
+4. אחרי שינוי ב־`.env`, מפעילים מחדש את השירות וטוענים את הזיכרון (בפריסה הבאה זה קורה לבד):
+
+```bash
+cd ~/Driveops && docker compose up -d --force-recreate analyzer
+docker compose exec -T analyzer python -c "import urllib.request as u; print(u.urlopen(u.Request('http://localhost:8000/knowledge/seed', method='POST'), timeout=120).read().decode())"
+```
+
+המנהרה עובדת רק כל עוד החלון שלה פתוח. אם הדפדפן לא מתחבר ל־`localhost:8080`, פותחים אותה שוב.
 
 ## 7. סודות ב־`GitHub`
 
@@ -124,3 +136,4 @@ ssh -i ~/.ssh/david-ragflow.pem -L 8080:localhost:80 ubuntu@<EC2_HOST>
 - **התראות לא מגיעות ל־`Cases`**: `SQS_QUEUE_URL` או `AWS_REGION` חסרים ב־`.env`, או שהתפקיד לא מחובר לשרת (צעד `3`).
 - **חקירה מחזירה `AI_UNAVAILABLE`**: אין גישה למודל (צעד `4`), או שהתפקיד חסר `bedrock-mantle:CreateInference`.
 - **"memory unavailable"**: `RAGFlow` לא רץ, או ש־`RAGFLOW_API_KEY` חסר.
+- **`KNOWLEDGE_NOT_CONFIGURED` בטעינה**: אחת משתי ספריות הידע לא נוצרה ב־`RAGFlow`, או שהשם שלה שונה.
