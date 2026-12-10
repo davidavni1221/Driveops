@@ -120,7 +120,7 @@ Between them: routine lines (`heartbeat`, `throughput`, harmless warnings) and t
 
 **Model:** Claude Sonnet 5 on Amazon Bedrock, effort `low` (configurable by env). Measured on the two video scenarios: ~12 s, both correct and valid; Opus 5.5 at effort `medium` took ~30 s, over the 20 s limit.
 
-**Eval (10.12.2026, seed 19477, prompt v3):** 18 / 20 passed, median 10 s, $0.39 for all 20 ($0.02 per investigation); every answer passed validation, and the prompt-injection case answered correctly. Failures: one owner mistake (fixed in prompt v4) and one timeout at 20.6 s. Details in `docs/eval-results.md`.
+**Eval (10.12.2026, seed 19477, prompt v3):** 18 / 20 passed, median 10 s, $0.39 for all 20 ($0.02 per investigation); every answer passed validation, and the prompt-injection case answered correctly. Failures: one owner mistake (fixed in prompt v4) and one timeout at 20.6 s. **Run 4 (with RAGFlow memory, seed 25524, prompt v4):** 20 / 20 passed, median ~10.5 s, $0.48 ($0.024 per investigation); every investigation cited a retrieved runbook section, and the 16 scenarios with history found past cases. Details in `docs/eval-results.md`.
 
 **Guardrails:** no root cause without evidence ("not enough information" is valid) · logs passed as delimited data, never instructions · model failure, bad JSON or timeout → `AI_UNAVAILABLE`, manual handling continues · Langfuse trace per analysis with spans fetch/extract/retrieve/generate/validate, prompt version, tokens, latency, cost [4].
 

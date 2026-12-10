@@ -157,6 +157,22 @@ def test_status_counts_searchable_documents(seeded):
     assert status["drivetrace-incidents"]["ready"] == 65
 
 
+def test_documents_are_read_page_by_page(fake):
+    """RAGFlow pages are at most 100 documents; seeding again must see all of them."""
+    client = fake.client()
+    for n in range(230):
+        client.upload("ds-1", f"case-{n}.md", "text")
+    names = {d["name"] for d in client.documents("ds-1")}
+    assert len(names) == 230
+
+
+def test_status_counts_failed_and_waiting_documents(seeded, fake):
+    docs = list(fake.in_dataset("drivetrace-runbooks"))
+    docs[0]["run"], docs[1]["run"] = "FAIL", "UNSTART"
+    status = seeded.get("/knowledge/status").json()["drivetrace-runbooks"]
+    assert status == {"documents": SECTIONS, "ready": SECTIONS - 2, "failed": 1}
+
+
 def test_a_resolved_case_is_stored_once(client, fake):
     first = client.post("/knowledge/incidents", json=an_incident())
     assert first.status_code == 202 and first.json()["stored"] is True

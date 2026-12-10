@@ -22,6 +22,10 @@ class KnowledgeNotConfiguredError(AppError):
     code = "KNOWLEDGE_NOT_CONFIGURED"
 
 
+# RAGFlow's largest page. A bigger page_size is not an error: it silently returns 10.
+PAGE_SIZE = 100
+
+
 class RagflowClient:
     def __init__(self, base_url: str, api_key: str, transport: httpx.BaseTransport | None = None):
         self.api_key = api_key
@@ -66,12 +70,21 @@ class RagflowClient:
         raise KnowledgeNotConfiguredError(f"create the dataset {name!r} in RAGFlow first")
 
     def documents(self, dataset_id: str, keywords: str | None = None) -> list[dict]:
-        params = {"page_size": 1000}
-        if keywords:
-            params["keywords"] = keywords
-        data = self._call("GET", f"/api/v1/datasets/{dataset_id}/documents", params=params)
-        # The list comes either as {"docs": [...], "total": n} or as a plain list.
-        return data.get("docs", []) if isinstance(data, dict) else (data or [])
+        """Every document in the dataset, page by page."""
+        docs: list[dict] = []
+        page = 1
+        while True:
+            params = {"page": page, "page_size": PAGE_SIZE}
+            if keywords:
+                params["keywords"] = keywords
+            data = self._call("GET", f"/api/v1/datasets/{dataset_id}/documents", params=params)
+            # The list comes either as {"docs": [...], "total": n} or as a plain list.
+            batch = data.get("docs", []) if isinstance(data, dict) else (data or [])
+            docs.extend(batch)
+            total = data.get("total") if isinstance(data, dict) else None
+            if len(batch) < PAGE_SIZE or (total is not None and len(docs) >= total):
+                return docs
+            page += 1
 
     def upload(self, dataset_id: str, filename: str, text: str) -> str:
         """Upload one text document; returns its id. Parsing is a separate call."""
