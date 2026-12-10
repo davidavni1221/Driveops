@@ -53,6 +53,17 @@ ssh -i ~/.ssh/david-ragflow.pem ubuntu@<EC2_HOST> "cd ~/Driveops && docker compo
 - `pipeline_disk_full`: השלב נכון, אבל הצוות לא. ברשימת הצוותים נכתב "אחסון בענן", והמודל שייך את נפח הפלט של ה־`PIPELINE` ל־`Data Engineering`. בגרסה `investigate-v4` נכתב במפורש שגם נפח הפלט של ה־`PIPELINE` שייך ל־`Infrastructure`, כמו במדריך.
 - `gibberish`: `AI_UNAVAILABLE` אחרי `20.6` שניות. בהרצה הראשונה אותו תרחיש עבר. זו תנודה בזמן התגובה של המודל, לא תשובה שגויה. המערכת מתנהגת כמתוכנן: הפנייה נשארת פתוחה לטיפול ידני, ואפשר לחקור שוב.
 
+## הרצה 3 — הנחיות `investigate-v4` (שני התרחישים שנכשלו, זרע `20231`)
+
+`2` מתוך `2` עברו, `$0.05`.
+
+| תרחיש | צפוי | התקבל | זמן |
+|---|---|---|---|
+| `pipeline_disk_full` | `PIPELINE / Infrastructure` | `PIPELINE / Infrastructure` | `8` שניות |
+| `gibberish` | `UPLOAD / Infrastructure` | `UPLOAD / Infrastructure` | `18` שניות |
+
+`gibberish` עבר, אבל קרוב למגבלה. זה מחזק את הממצא על זמן התגובה. סך הכול לשלוש ההרצות: `$0.83`.
+
 ## מה למדנו
 
 - הוכחה מחייבת: אף תשובה לא נדחתה באימות. כל ציטוט היה שורה אמיתית מהלוג.
