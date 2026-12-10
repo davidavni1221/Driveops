@@ -12,17 +12,19 @@ class Settings:
     telemetry_url: str = "http://localhost:8001"
     # Claude on Amazon Bedrock. On EC2 the credentials come from the IAM role.
     aws_region: str = "us-east-1"
-    llm_model: str = "anthropic.claude-opus-5-5"
+    # Sonnet 5 at low effort answers in ~12 s, well inside the 20 s limit; Opus 5.5 at
+    # medium took ~30 s. Sonnet 5.5 and Haiku 5.5 are not served on this endpoint yet.
+    llm_model: str = "anthropic.claude-sonnet-5"
     # How hard the model thinks: low | medium | high. Higher = slower and more expensive.
-    llm_effort: str = "medium"
+    llm_effort: str = "low"
     # Spec §5: the LLM call gives up after 20 s → AI_UNAVAILABLE.
     llm_timeout_seconds: float = 20
     # If the model declines a request, the SDK retries it on this model. Empty = off.
     llm_fallback_model: str = "anthropic.claude-opus-4-8"
     # Price per million tokens, for the cost shown in Langfuse. Check the Bedrock price
     # page for your region; these are the list prices of the model.
-    llm_price_input: float = 4.0
-    llm_price_output: float = 20.0
+    llm_price_input: float = 2.0
+    llm_price_output: float = 10.0
     # Langfuse (tracing). Keys from the Langfuse project settings. Empty = no tracing.
     langfuse_public_key: str = ""
     langfuse_secret_key: str = ""

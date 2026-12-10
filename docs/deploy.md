@@ -40,9 +40,9 @@
 
 ## 4. גישה למודל ב־`Bedrock`
 
-`Bedrock` → `Model access`: לוודא ש־`Claude Opus 5.5` מאושר ב־`us-east-1`.
+`Bedrock` → `Model access`: לוודא ש־`Claude Sonnet 5` (המודל של החקירה) מאושר ב־`us-east-1`. `Sonnet 5.5` ו־`Haiku 5.5` מופיעים בקטלוג, אבל הממשק שלנו (`bedrock-mantle`) מחזיר עליהם `404` (`does not exist`), נכון ל־`10.12.2026`.
 
-בפעם הראשונה ש־`Claude Opus 5.5` נקרא בחשבון, `AWS` יוצר מינוי ב־`Marketplace` (`aws-marketplace:Subscribe`).
+בפעם הראשונה שמודל נקרא בחשבון, `AWS` יוצר מינוי ב־`Marketplace` (`aws-marketplace:Subscribe`).
 לתפקיד של השרת אין את ההרשאה הזאת, ובכוונה. בלי מינוי, השרת מקבל `403` עם `Your subscription to the model could not be established`.
 הפתרון: קריאה אחת למודל עם המשתמש שלך (לא עם השרת), ואז לחכות כמה דקות. בחשבון הזה זה כבר נעשה (`09.12.2026`).
 
