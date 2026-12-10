@@ -27,7 +27,7 @@ jobs:
       # Keep running the other folders when one fails, to see all failures at once.
       fail-fast: false
       matrix:
-        folder: [shared, services/telemetry, services/cases, services/analyzer, simulator]
+        folder: [shared, services/telemetry, services/cases, services/analyzer, simulator, deploy]
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
@@ -149,6 +149,8 @@ jobs:
           assert page["run_context"]["run"]["status"] == "READY"
           print("end to end ok:", run_id, "→ case", case["case_id"])
           EOF
+      - name: The deploy smoke test works (deploy/smoke.py, as CD runs it on EC2)
+        run: docker compose exec -T cases python - < deploy/smoke.py
       - name: Logs
         if: always()
         run: docker compose logs
