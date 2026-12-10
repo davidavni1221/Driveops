@@ -12,7 +12,7 @@ def cases(new_case):
             type="ALERT", station_id="S2", run_id="run-2", stage="UPLOAD", error_code="X"
         ),
         "alert_s3": new_case(
-            type="ALERT", station_id="S3", run_id="run-3", stage="COPY", error_code="Y"
+            type="ALERT", station_id="S3", run_id="run-3", stage="UPLOAD", error_code="Y"
         ),
         "no_run": new_case(type="TICKET", disk_id="D-9"),
     }
@@ -113,14 +113,14 @@ def test_logs_are_read_through_cases(client, telemetry, cases):
 
 def test_logs_when_telemetry_is_down(client, telemetry, cases):
     telemetry.down = True
-    response = client.get(f"/cases/{cases['ticket']}/logs", params={"stage": "COPY"})
+    response = client.get(f"/cases/{cases['ticket']}/logs", params={"stage": "UPLOAD"})
     assert response.status_code == 503
     assert response.json()["error"]["code"] == "TELEMETRY_UNAVAILABLE"
     assert response.json()["error"]["retryable"] is True
 
 
 def test_logs_of_a_case_without_a_run(client, cases):
-    response = client.get(f"/cases/{cases['no_run']}/logs", params={"stage": "COPY"})
+    response = client.get(f"/cases/{cases['no_run']}/logs", params={"stage": "UPLOAD"})
     assert response.status_code == 404
     assert response.json()["error"]["code"] == "NO_RUN_LINKED"
 
@@ -129,7 +129,7 @@ def test_logs_input_is_checked(client, cases):
     url = f"/cases/{cases['ticket']}/logs"
     assert client.get(url).status_code == 422  # stage is required
     assert client.get(url, params={"stage": "READY"}).status_code == 422
-    assert client.get(url, params={"stage": "COPY", "from": 0}).status_code == 422
+    assert client.get(url, params={"stage": "UPLOAD", "from": 0}).status_code == 422
 
 
 def test_search_is_passed_on_to_telemetry(client, telemetry, cases):
@@ -152,7 +152,7 @@ def test_search_is_passed_on_to_telemetry(client, telemetry, cases):
 def test_bad_level_from_telemetry_is_a_422(client, telemetry, cases):
     telemetry.logs["run-1"] = {}
     response = client.get(
-        f"/cases/{cases['ticket']}/logs", params={"stage": "COPY", "level": "LOUD"}
+        f"/cases/{cases['ticket']}/logs", params={"stage": "UPLOAD", "level": "LOUD"}
     )
     assert response.status_code == 422
     assert response.json()["error"]["code"] == "INVALID_LEVEL"
@@ -161,7 +161,7 @@ def test_bad_level_from_telemetry_is_a_422(client, telemetry, cases):
 @pytest.mark.parametrize("params", [{"q": ""}, {"q": "x" * 201}, {"limit": 0}, {"limit": 2001}])
 def test_search_input_is_checked(client, cases, params):
     url = f"/cases/{cases['ticket']}/logs"
-    assert client.get(url, params={"stage": "COPY"} | params).status_code == 422
+    assert client.get(url, params={"stage": "UPLOAD"} | params).status_code == 422
 
 
 def test_telemetry_validation_error_is_passed_on(telemetry):

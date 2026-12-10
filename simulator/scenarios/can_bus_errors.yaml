@@ -1,22 +1,25 @@
 name: can_bus_errors
 type: ticket
-description: The vehicle CAN bus went into bus-off several times; CAN frames were dropped while recording.
+description: The vehicle CAN bus went into bus-off; CAN frames were dropped while recording.
 disk_id: D-8202
+sessions: 2
 ticket:
   team: Planning
-  text: "D-8202 — the vehicle speed signal has holes."
+  text: "D-8202 — the vehicle speed signal has holes in session {session} around {time}."
 stages:
-  COPY:
+  UPLOAD:
+    gaps:
+      - {sensor: can, session: 1, at: 0.35, seconds: 40, reason: not_on_disk}
     inject:
       - at: 0.35
         lines:
-          - "WARN [copy] recorder: can: bus-off events=14 channel=1"
-          - "WARN [copy] recorder: can: frames dropped count=52310 channel=1"
+          - "WARN [upload] recorder: can: bus-off events=14 channel=1"
+          - "WARN [upload] recorder: can: frames dropped count=52310 channel=1"
 expected:
   failed_stage: VEHICLE
   evidence:
     - "can: bus-off events=14"
-    - "frames dropped count=52310"
+    - "missing=can:not_on_disk"
   ruled_out: [UPLOAD, PIPELINE]
   owner_team: Vehicle
   cause: The vehicle CAN bus went into bus-off, so the recorder dropped CAN frames.

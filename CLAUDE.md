@@ -7,7 +7,7 @@ Context for Claude Code working in this repo. The full design is in `docs/spec.m
 - Keep explanations short. I'm learning; explain *why* when you introduce a new concept.
 
 ## What the project is (in one paragraph)
-Course mid-project (services, REST, Git/PRs, CI/CD, tests, AWS, AI). DriveTrace helps an operations engineer investigate failures in drive-data ingestion: a disk is copied at a station (COPY), uploaded (UPLOAD) and processed (PIPELINE). Problems arrive as **alerts** (a stage failed / upload stalled) or **tickets** from data teams in plain words ("rear camera missing", "video jumps", "gibberish"). The core feature is an AI investigation that reads the three stage logs of that disk, cites the exact log lines that explain the problem, rules out healthy stages, suggests an owner team and drafts a reply. Everything is synthetic; never add real company data, names of internal systems, or real log formats.
+Course mid-project (services, REST, Git/PRs, CI/CD, tests, AWS, AI). DriveTrace helps an operations engineer investigate failures in drive-data ingestion: a disk with 1–3 sessions (drives) is uploaded at a station (UPLOAD; reading the disk is part of it) and processed in the cloud (PIPELINE). Problems arrive as **alerts** (a stage failed / upload stalled) or **tickets** from data teams in plain words ("rear camera missing", "video cut in session 2 around 12:04", "gibberish"). The core feature is an AI investigation that compares the two stage logs of that disk, cites the exact log lines that explain the problem, rules out healthy stages, suggests an owner team and drafts a reply. Everything is synthetic; never add real company data, names of internal systems, or real log formats.
 
 ## Hard rules
 - **Never commit to `main`.** One branch per task (`feat/...`, `fix/...`, `docs/...`), then a PR. CI must pass before merge.
@@ -52,28 +52,27 @@ docker-compose.yml
 - `X-Request-ID` header: generate if missing, log it, forward it on every outgoing call.
 
 ## Domain details
-**Event:** `event_id, run_id, station_id, seq, stage (COPY|UPLOAD|PIPELINE), status (STARTED|IN_PROGRESS|COMPLETED|FAILED), progress {bytes_done, bytes_total}, error_code, message, ts`.
+**Event:** `event_id, run_id, station_id, seq, stage (UPLOAD|PIPELINE), status (STARTED|IN_PROGRESS|COMPLETED|FAILED), progress {bytes_done, bytes_total}, error_code, message, ts`.
 
 **Log line:** `<ISO ts> <LEVEL> [<component>] <message> key=value ...`
-e.g. `2026-12-12T10:15:02.123Z WARN [upload] connection reset by peer chunk=1832/9000`
-- COPY log ends with a manifest: `INFO [copy] MANIFEST sensor=rear_cam files=0 bytes=0` (one line per sensor: front_cam, rear_cam, left_cam, right_cam, radar, gps, can) and `checksum=...`.
+- Both logs have one line per second of driving, keyed by session and drive time, so they can be compared second by second:
+  `WARN [upload] session=2 t=12:04:10 sensors=6/7 kb=41230 missing=front_cam:unreadable`
+  `WARN [pipeline] session=2 t=12:04:10 out=6/7 frames=90 empty=front_cam:input_missing`
+  Seconds lost in the upload show as `input_missing` in the pipeline. `not_on_disk` = never recorded (vehicle).
+- UPLOAD log starts with `disk header firmware=... schema=... sessions=N`, has `session=N started ...` / `done` lines, and ends with a manifest (`INFO [upload] MANIFEST sensor=rear_cam files=0 bytes=0`, one line per sensor: front_cam, rear_cam, left_cam, right_cam, radar, gps, can), `checksum=...` and `upload completed`. PIPELINE starts with `input checksum=...`.
 - Each stage log ends with `... completed` on success. A missing completion line means the stage did not finish.
-- Logs are long (thousands of lines) and noisy (chunk ok, heartbeat, throughput). The root cause is a few lines buried inside.
+- Logs are long (thousands of lines) and noisy (heartbeat, throughput, harmless warnings). The root cause is a few lines buried inside.
 
 **Case statuses:** `OPEN → INVESTIGATING → ASSIGNED | RESOLVED`, `ASSIGNED → RESOLVED`, `RESOLVED → OPEN` (alert recurs). Resolve requires a note. Cases open unassigned; `owner_team` is set only by the operator.
 
 **Scenarios** (each = one YAML in `simulator/scenarios/`, with the injected lines and the expected AI conclusion):
-1. ticket `rear_cam_missing` — manifest rear_cam files=0 + earlier `rear_cam: device not responding` → VEHICLE
-2. ticket `video_jumps` — COPY `read retry` bad sector + `frame gap` → COPY (disk)
-3. ticket `gibberish` — UPLOAD `connection reset` + bad `resume from offset`, checksum mismatch → UPLOAD
-4. alert `UPLOAD_NO_PROGRESS` — upload log stops, last lines are timeouts → UPLOAD
-5. alert `COPY_DEVICE_REMOVED` — `device removed` mid-copy → COPY
-6. alert `PIPELINE_SCHEMA_UNSUPPORTED` — `unsupported schema version 4.2`, COPY header shows new firmware → VEHICLE/firmware
-7–9. eval only: `no_space_on_station`, `gps_sync_lost`, `upload_403`
+- tickets: `rear_cam_missing` (`not_on_disk` + `device not responding` → VEHICLE), `video_jumps` (bad sector, `missing=front_cam:unreadable` → UPLOAD, Station Support), `video_cut_pipeline` (upload complete, `empty=front_cam:decode_failed` → PIPELINE, Data Engineering), `gibberish` (bad `resume from offset`, checksum mismatch → UPLOAD), `radar_missing`, `can_bus_errors` (VEHICLE), `gps_hole` (PIPELINE), `upload_slow` (UPLOAD)
+- alerts: `UPLOAD_NO_PROGRESS` (timeouts, stall), `UPLOAD_DISK_REMOVED` (driver/worker pulled the disk), `UPLOAD_DNS_FAILED`, `PIPELINE_SCHEMA_UNSUPPORTED` (new firmware in the disk header → VEHICLE), `PIPELINE_OOM`, `PIPELINE_WRITE_FAILED`
+- eval only: `no_space_on_station`, `station_reboot`, `gps_sync_lost`, `upload_403`, `station_clock_skew`
 Plus `healthy` (used for 10 background runs). Generation must be deterministic with a seed.
 
 **AI investigation (Analyzer):**
-1. Extraction (pure code): fact sheet (manifest per sensor, checksums per stage, time gaps, completed yes/no) + excerpts (WARN/ERROR ±3 lines, last 20 lines of incomplete logs), max ~200 numbered lines.
+1. Extraction (pure code): fact sheet (sessions, manifest per sensor, checksums per stage, time gaps, completed yes/no, missing-seconds ranges per log, cross-check `lost_in` UPLOAD/PIPELINE) + excerpts (WARN/ERROR ±3 lines, edges of missing ranges, last 20 lines of incomplete logs), max ~200 numbered lines.
 2. Retrieval: BM25 over runbook sections, top 3.
 3. Generation: JSON with `summary, failed_stage, evidence[{stage,line,quote}], ruled_out[{stage,reason}], hypotheses[], missing_evidence[], next_checks[], suggested_owner{team,reason}, reply_draft, runbook_refs[]`.
 4. Validation: every cited line exists and contains `quote`; every runbook ref was retrieved. Invalid → retry once → reject.

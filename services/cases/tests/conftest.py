@@ -96,7 +96,7 @@ def an_analysis(case_id: str = "1", status: str = "VALIDATED", **changes) -> dic
         "output": {
             "summary": "The rear camera recorded nothing.",
             "failed_stage": "VEHICLE",
-            "evidence": [{"stage": "COPY", "line": 2993, "quote": "sensor=rear_cam files=0"}],
+            "evidence": [{"stage": "UPLOAD", "line": 2993, "quote": "sensor=rear_cam files=0"}],
             "ruled_out": [],
             "hypotheses": [],
             "missing_evidence": [],

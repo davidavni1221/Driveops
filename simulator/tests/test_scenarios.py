@@ -14,23 +14,28 @@ FAILURES = [name for name, s in SCENARIOS.items() if s.type != "healthy"]
 def test_all_scenarios_exist():
     assert set(SCENARIOS) == {
         "healthy",
+        # tickets: a data team found something wrong in the data
         "rear_cam_missing",
+        "radar_missing",
+        "can_bus_errors",
         "video_jumps",
+        "video_cut_pipeline",
         "gibberish",
+        "gps_hole",
+        "upload_slow",
+        # alerts: a stage failed or got stuck
         "upload_no_progress",
-        "copy_device_removed",
+        "upload_disk_removed",
+        "upload_dns_failure",
         "pipeline_schema_unsupported",
+        "pipeline_out_of_memory",
+        "pipeline_disk_full",
+        # eval only
         "no_space_on_station",
         "gps_sync_lost",
         "upload_403",
-        "radar_missing",
-        "can_bus_errors",
-        "pipeline_out_of_memory",
-        "copy_usb_degraded",
-        "upload_dns_failure",
-        "pipeline_disk_full",
         "station_clock_skew",
-        "disk_verify_failed",
+        "station_reboot",
     }
 
 
@@ -89,16 +94,31 @@ def test_alert_runs_stop_at_a_stage(runs, name):
     assert "completed" not in runs[name].logs[stopped[0]][-1]
 
 
-def test_stopped_stage_never_reaches_its_last_chunk(runs):
-    log = runs["upload_no_progress"].text("UPLOAD")
-    done, total = map(int, re.findall(r"chunk=(\d+)/(\d+)", log)[-1])
-    assert done < total
+def test_stopped_upload_never_reaches_the_last_second(runs):
+    run = runs["upload_no_progress"]
+    uploaded = sum("session=" in line and " t=" in line for line in run.logs["UPLOAD"])
+    assert 0 < uploaded < sum(s.seconds for s in run.sessions)
 
 
 def test_gibberish_checksums_differ(runs):
-    copy = re.findall(r"checksum=(\S+)", runs["gibberish"].text("COPY"))
-    upload = re.findall(r"checksum=(\S+)", runs["gibberish"].text("UPLOAD"))
-    assert copy != upload
+    sent = re.findall(r"checksum=(\S+)", runs["gibberish"].text("UPLOAD"))
+    received = re.findall(r"checksum=(\S+)", runs["gibberish"].text("PIPELINE"))
+    assert sent != received
+
+
+@pytest.mark.parametrize("name", [n for n, s in SCENARIOS.items() if s.type == "ticket"])
+def test_ticket_text_is_filled_in(runs, name):
+    assert "{" not in runs[name].ticket_text
+    assert runs[name].ticket_text.startswith(SCENARIOS[name].disk_id)
+
+
+def test_same_complaint_two_different_causes(runs):
+    """Both lose front camera seconds; only the upload log tells the two causes apart."""
+    jumps, cut = runs["video_jumps"], runs["video_cut_pipeline"]
+    assert "missing=front_cam:" in jumps.text("UPLOAD")
+    assert "empty=front_cam:input_missing" in jumps.text("PIPELINE")
+    assert "missing=" not in cut.text("UPLOAD")
+    assert "empty=front_cam:decode_failed" in cut.text("PIPELINE")
 
 
 def test_every_scenario_is_deterministic():

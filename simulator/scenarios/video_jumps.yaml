@@ -1,41 +1,42 @@
 name: video_jumps
 type: ticket
-description: A bad sector on the disk; 21 seconds of front camera could not be read.
+description: >
+  A bad sector on the disk: 21 seconds of front camera could not be read during the upload.
+  The pipeline shows the same hole, because it never got those seconds.
 disk_id: D-2077
+sessions: 2
 ticket:
   team: Perception
-  text: "D-2077 — the front camera video freezes and jumps around 12:04."
+  text: "D-2077 — the front camera video freezes and jumps in session {session} around {time}."
 stages:
-  COPY:
+  UPLOAD:
+    gaps:
+      - {sensor: front_cam, session: 2, at: 0.42, seconds: 21, reason: unreadable}
     inject:
-      - at: 0.42
+      - session: 2
+        at: 0.42
         lines:
-          - "WARN [copy] read retry sector=88412160 attempt=1"
-          - "WARN [copy] read retry sector=88412160 attempt=2"
-          - "WARN [copy] read retry sector=88412160 attempt=3"
-          - "ERROR [copy] unreadable sector=88412160 skipped_bytes=4194304 sensor=front_cam"
-      - at: 0.43
-        lines:
-          - "WARN [copy] frame gap sensor=front_cam from=12:04:10 to=12:04:31 seconds=21"
+          - "WARN [upload] read retry sector=88412160 attempt=1"
+          - "WARN [upload] read retry sector=88412160 attempt=2"
+          - "WARN [upload] read retry sector=88412160 attempt=3"
+          - "ERROR [upload] unreadable sector=88412160 skipped_bytes=4194304 sensor=front_cam"
 expected:
-  failed_stage: COPY
+  failed_stage: UPLOAD
   evidence:
     - "read retry sector=88412160"
-    - "frame gap sensor=front_cam from=12:04:10 to=12:04:31"
-  ruled_out: [UPLOAD, PIPELINE]
+    - "missing=front_cam:unreadable"
+  ruled_out: [PIPELINE]
   owner_team: Station Support
-  cause: 'A bad sector on the disk: part of the front camera could not be read during the copy.'
+  cause: 'A bad sector on the disk: part of the front camera could not be read during the upload.'
   fix: Disk marked bad and replaced by Station Support; the unreadable seconds are lost.
 history:
   count: 5
-  requester_teams:
-  - Perception
-  - Mapping
+  requester_teams: [Perception, Mapping]
   reports:
-  - '{disk} — the front camera video freezes and jumps.'
-  - '{disk}: frame gaps in front_cam around the middle of the drive'
-  - Video on {disk} skips about 20 seconds
+    - "{disk} — the front camera video freezes and jumps."
+    - "{disk}: frame gaps in front_cam around the middle of the drive"
+    - "Video on {disk} skips about 20 seconds"
   fixes:
-  - Bad sector on the disk. Station Support retired the disk; gap reported as unrecoverable.
-  - Disk replaced by Station Support after read retries; the skipped bytes cannot be recovered.
-  - Unreadable sector during copy. Disk sent for replacement; requester informed.
+    - "Bad sector on the disk. Station Support retired the disk; gap reported as unrecoverable."
+    - "Disk replaced by Station Support after read retries; the skipped bytes cannot be recovered."
+    - "Unreadable sector during upload. Disk sent for replacement; requester informed."

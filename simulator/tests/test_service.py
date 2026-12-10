@@ -67,7 +67,7 @@ def start(client, name: str, **body):
 
 def test_lists_all_scenarios(client):
     names = {s["name"] for s in client.get("/scenarios").json()}
-    assert len(names) == 18
+    assert len(names) == 20
     assert {"healthy", "rear_cam_missing", "upload_no_progress"} <= names
 
 
@@ -87,9 +87,8 @@ def test_ticket_scenario_sends_everything_in_order(client, servers):
     assert [e["seq"] for e in events] == list(range(1, len(expected.events) + 1))
     batches = servers.posted("telemetry", "/logs")
     assert [(b["stage"], b["first_line"], len(b["lines"])) for b in batches] == [
-        ("COPY", 1, 300),
-        ("UPLOAD", 1, 300),
-        ("PIPELINE", 1, 300),
+        ("UPLOAD", 1, len(expected.logs["UPLOAD"])),
+        ("PIPELINE", 1, len(expected.logs["PIPELINE"])),
     ]
     assert servers.posted("cases", "/cases") == [
         {
@@ -115,18 +114,21 @@ def test_request_id_is_forwarded(client, servers):
 def test_stalled_upload_stops_before_the_pipeline(client, servers):
     start(client, "upload_no_progress")
     stages = {e["stage"] for e in servers.posted("telemetry", "/events")}
-    assert stages == {"COPY", "UPLOAD"}
+    assert stages == {"UPLOAD"}
     assert servers.posted("cases", "/cases") == []  # an alert scenario: no ticket
 
 
 def test_logs_are_sent_in_batches_of_1000(client, servers):
     start(client, "healthy", lines=2500)
-    copy = [b for b in servers.posted("telemetry", "/logs") if b["stage"] == "COPY"]
-    assert [(b["first_line"], len(b["lines"])) for b in copy] == [
+    log = generate(load_all()["healthy"], 1, lines=2500, disk_id="D-000001").logs["UPLOAD"]
+    assert 2000 < len(log) < 3000
+    upload = [b for b in servers.posted("telemetry", "/logs") if b["stage"] == "UPLOAD"]
+    assert [(b["first_line"], len(b["lines"])) for b in upload] == [
         (1, 1000),
         (1001, 1000),
-        (2001, 500),
+        (2001, len(log) - 2000),
     ]
+    assert [line for b in upload for line in b["lines"]] == log
 
 
 def test_background_runs_get_their_own_disks(client):

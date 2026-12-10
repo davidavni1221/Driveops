@@ -1,7 +1,8 @@
-"""Normal, boring log lines: the haystack the root cause hides in.
+"""Routine lines between the per-second lines: more haystack around the root cause.
 
-Includes rare harmless WARN lines on purpose, so "find the first WARN" is not
-enough to find the cause, as in real logs.
+Includes harmless WARN lines on purpose (about 1 in 60 seconds), so "find the first
+WARN" is not enough to find the cause, as in real logs. They repeat often enough
+that the Analyzer sees them as routine, even in a short log.
 """
 
 import random
@@ -9,35 +10,19 @@ import random
 from generator.models import Stage
 
 
-def noise_line(stage: Stage, rng: random.Random, index: int, total: int) -> str:
-    """One noise line without timestamp. index/total drive the chunk counter."""
+def noise_line(stage: Stage, rng: random.Random) -> str:
+    """One routine line without timestamp."""
     roll = rng.random()
-    chunk = f"chunk={index + 1}/{total}"
-
-    if stage == "COPY":
-        if roll < 0.70:
-            sensor = rng.choice(("front_cam", "rear_cam", "left_cam", "right_cam", "radar"))
-            return f"DEBUG [copy] chunk ok {chunk} sensor={sensor}"
-        if roll < 0.85:
-            return "INFO [copy] heartbeat"
-        if roll < 0.995:
-            return f"INFO [copy] throughput mbps={rng.uniform(300, 480):.1f}"
-        return f"WARN [copy] temperature high celsius={rng.randint(58, 64)}"
 
     if stage == "UPLOAD":
-        if roll < 0.70:
-            return f"DEBUG [upload] chunk ok {chunk}"
-        if roll < 0.85:
+        if roll < 0.4:
             return "INFO [upload] heartbeat"
-        if roll < 0.995:
+        if roll < 0.8:
             return f"INFO [upload] throughput mbps={rng.uniform(80, 120):.1f}"
         return f"WARN [upload] slow ack ms={rng.randint(700, 1500)}"
 
-    # PIPELINE
-    if roll < 0.60:
-        return f"INFO [pipeline] segment processed segment={index + 1}"
-    if roll < 0.85:
-        return f"DEBUG [pipeline] frames decoded count={rng.randint(280, 320)}"
-    if roll < 0.995:
+    if roll < 0.4:
         return "INFO [pipeline] heartbeat"
+    if roll < 0.8:
+        return f"INFO [pipeline] segment written segment={rng.randint(1, 9999)}"
     return f"WARN [pipeline] queue depth high depth={rng.randint(50, 90)}"

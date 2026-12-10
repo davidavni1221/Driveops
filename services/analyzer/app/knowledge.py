@@ -2,7 +2,7 @@
 
 Two datasets:
 - runbooks: one small document per runbook section, so a search returns a whole section
-  and the AI can cite it by a stable id such as "copy#bad-sectors-and-read-retries".
+  and the AI can cite it by a stable id such as "upload#bad-sectors-and-read-retries".
 - incidents: one small document per resolved case: what was reported, the cause, the fix,
   the owner team and the fault fingerprint (from extraction.py).
 

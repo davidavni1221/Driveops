@@ -6,8 +6,9 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validato
 
 # Plain IDs only: safe in URLs, logs and SQL parameters.
 Id = Annotated[str, Field(pattern=r"^[A-Za-z0-9._-]{1,100}$")]
-Stage = Literal["COPY", "UPLOAD", "PIPELINE"]
-STAGES: tuple[Stage, ...] = ("COPY", "UPLOAD", "PIPELINE")
+# The station uploads the disk (the copy is part of it); the cloud pipeline processes it.
+Stage = Literal["UPLOAD", "PIPELINE"]
+STAGES: tuple[Stage, ...] = ("UPLOAD", "PIPELINE")
 
 
 class RunCreate(BaseModel):

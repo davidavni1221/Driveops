@@ -104,10 +104,10 @@ def test_failed_event_reaches_the_queue(client, publish, queue):
             "run_id": "run-1",
             "station_id": "S2",
             "seq": 7,
-            "stage": "COPY",
+            "stage": "UPLOAD",
             "status": "FAILED",
             "progress": {"bytes_done": 10, "bytes_total": 100},
-            "error_code": "COPY_DEVICE_REMOVED",
+            "error_code": "UPLOAD_DISK_REMOVED",
             "message": "read failed errno=ENODEV",
             "ts": "2026-12-12T08:00:00Z",
         },
@@ -115,7 +115,7 @@ def test_failed_event_reaches_the_queue(client, publish, queue):
     publish()
     [(message_id, alert)] = queue.sent
     assert message_id == "run-1-0007"
-    assert alert["alert_code"] == "COPY_DEVICE_REMOVED"
+    assert alert["alert_code"] == "UPLOAD_DISK_REMOVED"
     assert alert["disk_id"] == "D-5003"
 
 

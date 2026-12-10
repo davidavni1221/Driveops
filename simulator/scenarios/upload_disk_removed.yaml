@@ -1,0 +1,36 @@
+name: upload_disk_removed
+type: alert
+description: >
+  Someone (the driver or a station worker) pulled the disk out in the middle of the
+  upload: the second drive is partial and the third was never uploaded.
+disk_id: D-5003
+sessions: 3
+alert_code: UPLOAD_DISK_REMOVED
+stages:
+  UPLOAD:
+    outcome: failed
+    error_code: UPLOAD_DISK_REMOVED
+    inject:
+      - session: 2
+        at: 0.4
+        lines:
+          - "WARN [upload] usb link reset port=2"
+          - "ERROR [upload] device removed device=/dev/sdb"
+          - "ERROR [upload] read failed errno=ENODEV"
+expected:
+  failed_stage: UPLOAD
+  evidence:
+    - "device removed device=/dev/sdb"
+  owner_team: Station Support
+  cause: The disk was pulled out in the middle of the upload, so the later drives were not uploaded.
+  fix: Station Support put the disk back and resumed the upload from where it stopped.
+history:
+  count: 6
+  reports:
+    - "UPLOAD_DISK_REMOVED on {disk}"
+    - "Upload of {disk} failed: device removed"
+    - "UPLOAD_DISK_REMOVED at the station for {disk}"
+  fixes:
+    - "Driver pulled the disk during the upload. Put back and resumed; station staff reminded."
+    - "Loose USB cable at the station. Station Support replaced it and resumed the upload."
+    - "Disk removed mid-upload by a worker. Upload resumed and completed."

@@ -12,7 +12,7 @@ def run(client):
     client.post("/runs", json=RUN)
 
 
-def event(seq: int, stage="COPY", status="IN_PROGRESS", done=0, **extra) -> dict:
+def event(seq: int, stage="UPLOAD", status="IN_PROGRESS", done=0, **extra) -> dict:
     body = {
         "event_id": f"run-1-{seq:04d}",
         "run_id": "run-1",
@@ -45,7 +45,7 @@ def test_first_event_updates_the_run(client, clock):
     body = response.json()
     assert body["duplicate"] is False
     assert body["applied"] is True
-    assert body["run"]["stage"] == "COPY"
+    assert body["run"]["stage"] == "UPLOAD"
     assert body["run"]["last_seq"] == 1
     assert body["run"]["last_progress_at"] == clock()
     assert body["run"]["last_report_at"] == clock()
@@ -79,12 +79,12 @@ def test_same_id_with_other_content_is_a_conflict(client):
 
 
 def test_older_seq_is_kept_but_does_not_move_state_back(client, sql):
-    post(client, event(3, stage="UPLOAD", done=500))
-    response = post(client, event(2, stage="COPY", done=TOTAL))  # arrives late
+    post(client, event(3, stage="PIPELINE", done=500))
+    response = post(client, event(2, stage="UPLOAD", done=TOTAL))  # arrives late
     assert response.status_code == 201
     assert response.json()["applied"] is False
     run = run_now(client)
-    assert (run["stage"], run["last_seq"], run["bytes_done"]) == ("UPLOAD", 3, 500)
+    assert (run["stage"], run["last_seq"], run["bytes_done"]) == ("PIPELINE", 3, 500)
     assert len(sql("SELECT * FROM events")) == 2  # still in history
 
 
@@ -109,11 +109,11 @@ def test_growth_counts_as_progress(client, clock):
 
 
 def test_new_stage_counts_as_progress_even_from_zero(client, clock):
-    post(client, event(1, stage="COPY", status="COMPLETED", done=TOTAL))
+    post(client, event(1, stage="UPLOAD", status="COMPLETED", done=TOTAL))
     clock.advance(30)
-    post(client, event(2, stage="UPLOAD", status="STARTED", done=0))
+    post(client, event(2, stage="PIPELINE", status="STARTED", done=0))
     run = run_now(client)
-    assert (run["stage"], run["bytes_done"]) == ("UPLOAD", 0)
+    assert (run["stage"], run["bytes_done"]) == ("PIPELINE", 0)
     assert run["last_progress_at"] == clock()
 
 
@@ -128,7 +128,7 @@ def test_late_old_event_still_counts_as_a_report(client, clock):
 
 
 def test_failed_event_fails_the_run_and_writes_an_alert(client, sql, clock):
-    failed = event(5, status="FAILED", error_code="COPY_DEVICE_REMOVED", message="device removed")
+    failed = event(5, status="FAILED", error_code="UPLOAD_DISK_REMOVED", message="device removed")
     post(client, failed)
     assert run_now(client)["status"] == "FAILED"
 
@@ -139,11 +139,11 @@ def test_failed_event_fails_the_run_and_writes_an_alert(client, sql, clock):
     assert alert == {
         "message_id": "run-1-0005",
         "type": "ALERT",
-        "alert_code": "COPY_DEVICE_REMOVED",
+        "alert_code": "UPLOAD_DISK_REMOVED",
         "run_id": "run-1",
         "station_id": "S2",
         "disk_id": "D-1042",
-        "stage": "COPY",
+        "stage": "UPLOAD",
         "message": "device removed",
         "detected_at": clock(),
         "details": {},
@@ -151,7 +151,7 @@ def test_failed_event_fails_the_run_and_writes_an_alert(client, sql, clock):
 
 
 def test_duplicate_failed_event_writes_one_alert(client, sql):
-    failed = event(5, status="FAILED", error_code="COPY_DEVICE_REMOVED")
+    failed = event(5, status="FAILED", error_code="UPLOAD_DISK_REMOVED")
     post(client, failed)
     post(client, failed)
     assert len(sql("SELECT * FROM outbox")) == 1
@@ -173,7 +173,7 @@ def test_all_or_nothing_when_the_outbox_write_fails(client, sql):
     conn.close()
 
     with pytest.raises(Exception):  # noqa: B017 - TestClient re-raises the server error
-        post(client, event(5, status="FAILED", error_code="COPY_DEVICE_REMOVED"))
+        post(client, event(5, status="FAILED", error_code="UPLOAD_DISK_REMOVED"))
 
     assert sql("SELECT * FROM events") == []
     run = run_now(client)

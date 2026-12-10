@@ -2,22 +2,23 @@ name: upload_403
 type: eval
 description: The upload token expires in the middle of the upload; every request gets 403. Eval only.
 disk_id: D-7303
+sessions: 2
 stages:
   UPLOAD:
     outcome: failed
     error_code: UPLOAD_FORBIDDEN
     inject:
-      - at: 1
+      - session: 2
+        at: 0.5
         lines:
-          - "WARN [upload] request rejected status=403 reason=token_expired chunk=6011"
-          - "WARN [upload] request rejected status=403 reason=token_expired chunk=6011 attempt=2"
+          - "WARN [upload] request rejected status=403 reason=token_expired offset=6302400000"
+          - "WARN [upload] request rejected status=403 reason=token_expired offset=6302400000 attempt=2"
           - "ERROR [upload] authorization failed status=403"
 expected:
   failed_stage: UPLOAD
   evidence:
     - "status=403"
     - "token_expired"
-  ruled_out: [COPY]
   owner_team: Infrastructure
   cause: The upload token expired in the middle of the upload, so every request was rejected with 403.
   fix: Infrastructure rotated the upload token with a longer lifetime and restarted the upload.
@@ -25,8 +26,8 @@ history:
   count: 4
   case_type: ALERT
   reports:
-  - UPLOAD_FORBIDDEN on {disk}
-  - Upload of {disk} rejected with 403
+    - "UPLOAD_FORBIDDEN on {disk}"
+    - "Upload of {disk} rejected with 403"
   fixes:
-  - Upload token expired. Rotated with a longer lifetime, upload restarted.
-  - 403 token_expired. Infrastructure renewed the token; upload completed.
+    - "Upload token expired. Rotated with a longer lifetime, upload restarted."
+    - "403 token_expired. Infrastructure renewed the token; upload completed."

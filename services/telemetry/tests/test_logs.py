@@ -8,7 +8,7 @@ def run(client):
     client.post("/runs", json=RUN)
 
 
-def line(n: int, text: str = "chunk ok", level: str = "DEBUG", comp: str = "copy") -> str:
+def line(n: int, text: str = "chunk ok", level: str = "DEBUG", comp: str = "upload") -> str:
     return f"2026-12-12T08:{n // 60 % 60:02d}:{n % 60:02d}.000Z {level} [{comp}] {text} n={n}"
 
 
@@ -16,13 +16,13 @@ def lines(first: int, last: int, **kw) -> list[str]:
     return [line(n, **kw) for n in range(first, last + 1)]
 
 
-def send(client, first: int, batch: list[str], stage: str = "COPY"):
+def send(client, first: int, batch: list[str], stage: str = "UPLOAD"):
     return client.post(
         "/runs/run-1/logs", json={"stage": stage, "first_line": first, "lines": batch}
     )
 
 
-def read(client, stage="COPY", **params):
+def read(client, stage="UPLOAD", **params):
     return client.get("/runs/run-1/logs", params={"stage": stage} | params)
 
 
@@ -33,7 +33,7 @@ def test_store_and_read_a_batch(client):
     response = send(client, 1, lines(1, 3))
     assert response.status_code == 201
     assert response.json() == {
-        "stage": "COPY",
+        "stage": "UPLOAD",
         "first_line": 1,
         "received": 3,
         "stored": 3,
@@ -46,7 +46,7 @@ def test_store_and_read_a_batch(client):
     assert first["text"] == line(1)
     assert (first["level"], first["component"], first["ts"]) == (
         "DEBUG",
-        "copy",
+        "upload",
         "2026-12-12T08:00:01.000Z",
     )
 
@@ -96,7 +96,7 @@ def test_one_bad_line_rejects_the_whole_batch(client, sql):
 
 def test_stages_are_numbered_separately(client):
     send(client, 1, lines(1, 3))
-    response = send(client, 1, lines(1, 2, comp="upload"), stage="UPLOAD")
+    response = send(client, 1, lines(1, 2, comp="pipeline"), stage="PIPELINE")
     assert response.json()["total_lines"] == 2
 
 
@@ -107,7 +107,7 @@ def test_batch_size_limit(client):
 
 def test_logs_of_unknown_run_is_404(client):
     response = client.post(
-        "/runs/nope/logs", json={"stage": "COPY", "first_line": 1, "lines": [line(1)]}
+        "/runs/nope/logs", json={"stage": "UPLOAD", "first_line": 1, "lines": [line(1)]}
     )
     assert response.status_code == 404
 
@@ -249,7 +249,7 @@ def test_invalid_searches(client, params, code):
 
 
 def test_search_of_unknown_run_is_404(client):
-    response = client.get("/runs/nope/logs", params={"stage": "COPY", "q": "x"})
+    response = client.get("/runs/nope/logs", params={"stage": "UPLOAD", "q": "x"})
     assert response.status_code == 404
 
 
@@ -265,7 +265,7 @@ def test_context_has_run_events_and_log_counts(client):
                 "run_id": "run-1",
                 "station_id": "S2",
                 "seq": seq,
-                "stage": "COPY",
+                "stage": "UPLOAD",
                 "status": status,
                 "progress": {"bytes_done": seq * 10, "bytes_total": 100},
                 "ts": "2026-12-12T08:00:00Z",
@@ -276,8 +276,8 @@ def test_context_has_run_events_and_log_counts(client):
     context = client.get("/runs/run-1/context").json()
     assert context["run"]["run_id"] == "run-1"
     assert [e["seq"] for e in context["events"]] == [1, 2]  # ordered by seq
-    assert context["logs"]["COPY"] == {"total_lines": 4, "last_ts": "2026-12-12T08:00:04.000Z"}
-    assert context["logs"]["UPLOAD"] == {"total_lines": 0, "last_ts": None}
+    assert context["logs"]["UPLOAD"] == {"total_lines": 4, "last_ts": "2026-12-12T08:00:04.000Z"}
+    assert context["logs"]["PIPELINE"] == {"total_lines": 0, "last_ts": None}
 
 
 def test_context_of_unknown_run_is_404(client):

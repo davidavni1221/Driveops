@@ -3,7 +3,8 @@
 Derived from the same lines as the log, so the two always agree: every event's
 ts is the ts of a log line, and bytes_done follows the stage's progress.
 
-Per stage: STARTED → IN_PROGRESS every ~10% of the log → COMPLETED or FAILED.
+Per stage (UPLOAD, then PIPELINE):
+STARTED → IN_PROGRESS every ~10% of the log → COMPLETED or FAILED.
 A stalled stage has no final event; instead the station keeps reporting
 IN_PROGRESS with the same bytes_done while it retries. That is what the stall
 detector must notice: reports keep coming, progress doesn't.

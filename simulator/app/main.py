@@ -27,6 +27,7 @@ class StartRequest(BaseModel):
 
     station_id: Literal["S1", "S2", "S3"] = "S1"
     seed: int | None = Field(default=None, ge=0, description="None → a random seed")
+    # Seconds of driving on the disk: about the length of each of the two logs.
     lines: int = Field(default=3000, ge=50, le=20000)
     count: int = Field(default=1, ge=1, le=10, description="e.g. 10 healthy background runs")
 

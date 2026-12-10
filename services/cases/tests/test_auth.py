@@ -14,7 +14,7 @@ TICKET = {"requester_team": "DI", "disk_id": "D-1042", "description": "no rear c
 PROTECTED = [
     ("GET", "/cases", None),
     ("GET", "/cases/1", None),
-    ("GET", "/cases/1/logs?stage=COPY", None),
+    ("GET", "/cases/1/logs?stage=UPLOAD", None),
     ("PATCH", "/cases/1", {"note": "x"}),
     ("POST", "/cases", TICKET),
     ("GET", "/auth/me", None),

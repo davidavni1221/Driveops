@@ -1,4 +1,4 @@
 name: healthy
 type: healthy
-description: All three stages complete normally. Used for the 10 background runs.
+description: Upload and pipeline complete normally. Used for the 10 background runs.
 # No stages listed: every stage completes.

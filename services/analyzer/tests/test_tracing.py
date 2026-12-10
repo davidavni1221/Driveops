@@ -113,7 +113,8 @@ def test_generation_has_model_tokens_and_cost(client, world):
 def test_step_outputs_are_summaries(client, world):
     client.post("/analyses", json=a_request(world))
     steps = {name: s[0] for name, s in by_name(world).items()}
-    assert attr(steps["fetch"], "output") == {s: 3000 for s in ("COPY", "UPLOAD", "PIPELINE")}
+    fetched = attr(steps["fetch"], "output")
+    assert set(fetched) == {"UPLOAD", "PIPELINE"} and all(n > 3000 for n in fetched.values())
     assert "empty_sensor:rear_cam" in attr(steps["extract"], "output")["fingerprint"]
     retrieved = attr(steps["retrieve"], "output")
     assert retrieved["available"] and retrieved["seen_before"]
@@ -121,7 +122,7 @@ def test_step_outputs_are_summaries(client, world):
 
 
 def test_retry_shows_two_attempts(client, world):
-    bad = an_investigation(evidence=[Evidence(stage="COPY", line=99999, quote="made up line")])
+    bad = an_investigation(evidence=[Evidence(stage="UPLOAD", line=99999, quote="made up line")])
     world["llm"].answers = [bad, world["llm"].answers[0]]
     analysis = client.post("/analyses", json=a_request(world)).json()
     names = by_name(world)

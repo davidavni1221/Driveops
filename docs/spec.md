@@ -1,11 +1,11 @@
 # DriveTrace — Failure Monitoring & Log Investigation for Drive-Data Ingestion
 
-v2 · 04.12.2026 · Course project. All data, logs and runbooks are synthetic; the system does not document or reproduce any company's internal system.
+v3 · 10.12.2026 · Course project. All data, logs and runbooks are synthetic; the system does not document or reproduce any company's internal system.
 
 ## 1. Business and problem
-Mobileye collects drive data from test vehicles: a disk is copied at a station (COPY), uploaded to the cloud (UPLOAD) and processed (PIPELINE) before data teams can use it.
+A company collects drive data from test vehicles. A disk holds 1–3 sessions (drives). A station uploads it to the cloud (UPLOAD; reading the disk is part of the upload) and the cloud processes it (PIPELINE) before data teams can use it.
 Problems reach the operations team as **alerts** (a stage failed or stalled) or as **tickets** from data teams in plain words: *"rear camera missing"*, *"video jumps"*, *"gibberish"*.
-To answer, the operator searches thousands of noisy log lines across three stages, and the cause is often not in the stage the team complained about.
+To answer, the operator searches two long, noisy logs (one line per second of driving) and compares them: the cause is often not in the stage the team complained about.
 **Primary user:** operations engineer. **Secondary:** teams that receive a routed case or a reply.
 
 ## 2. Solution and scope
@@ -13,7 +13,7 @@ DriveTrace collects stage events and logs, raises alerts, accepts tickets, and g
 
 | In scope | Out of scope |
 |---|---|
-| 3 simulated stations; COPY → UPLOAD → PIPELINE → READY | Real hardware, disks, video or sensor data |
+| 3 simulated stations; UPLOAD → PIPELINE → READY; 1–3 sessions per disk | Real hardware, disks, video or sensor data |
 | Synthetic noisy logs with one buried root cause | Real logs or internal formats |
 | Alerts (reported failures + stall detection) and tickets in one case queue | Automatic team assignment, fixes or re-runs |
 | Case handling: investigate, assign or resolve, notes, history | Jira/Slack, email/SMS |
@@ -25,20 +25,25 @@ A **simulator** replaces stations, pipeline and requesting teams. Reviewers run 
 **Main demo (ticket):**
 1. Simulator panel → "rear camera missing" → Start. The run completes normally; the simulator then opens a ticket as team DI: *"D-1042 — no rear camera footage."*
 2. The case appears OPEN and unassigned. The operator opens it → INVESTIGATING → "Investigate".
-3. Result: failed stage VEHICLE; evidence = COPY manifest `sensor=rear_cam files=0` and an earlier `rear_cam: device not responding`; UPLOAD and PIPELINE ruled out (checksums match); suggested owner; draft reply.
+3. Result: failed stage VEHICLE; evidence = UPLOAD seconds `missing=rear_cam:not_on_disk`, manifest `sensor=rear_cam files=0` and `rear_cam: device not responding`; UPLOAD and PIPELINE ruled out (they only moved what was on the disk); suggested owner; draft reply.
 4. Clicking a citation scrolls the log viewer to that line. The operator edits the reply, then assigns or resolves.
 
 **Second demo (alert):** "upload stalls" → 60 s without progress opens an alert case → the investigation reads the last lines of the incomplete UPLOAD log (repeated timeouts).
 
+**Third demo (same complaint, two causes):** `video_jumps` and `video_cut_pipeline` both open *"the front camera video is cut in session N around HH:MM"*. Comparing the same seconds in both logs tells them apart: missing already in UPLOAD (bad sector → Station Support) or uploaded fine and lost in PIPELINE (decoder → Data Engineering).
+
 | # | Type | Problem | Cause in the logs | Expected conclusion |
 |---|---|---|---|---|
-| 1 | Ticket | Rear camera missing | COPY manifest `rear_cam files=0`; earlier `device not responding` | Camera didn't record (VEHICLE) |
-| 2 | Ticket | Video jumps | COPY `read retry` on bad sector, then `frame gap` | Unreadable disk area (COPY) |
-| 3 | Ticket | Gibberish | UPLOAD `connection reset` → bad `resume from offset`; checksum ≠ COPY | Corrupted on resume (UPLOAD) |
-| 4 | Alert | `UPLOAD_NO_PROGRESS` | UPLOAD log ends without `completed`; last lines timeouts | Stall at destination (UPLOAD) |
-| 5 | Alert | `COPY_DEVICE_REMOVED` | COPY `device removed` mid-copy | Disk pulled early (COPY) |
-| 6 | Alert | `PIPELINE_SCHEMA_UNSUPPORTED` | `unsupported schema version 4.2`; COPY header shows new firmware | Upstream firmware (VEHICLE) |
-| 7–9 | Eval only | no space on station · GPS sync lost · upload 403 | — | AI evaluation |
+| 1 | Ticket | Rear camera missing | UPLOAD `missing=rear_cam:not_on_disk` every second; manifest `files=0`; `device not responding` | Camera didn't record (VEHICLE) |
+| 2 | Ticket | Video jumps | UPLOAD `read retry` on a bad sector, then 21 s `missing=front_cam:unreadable`; PIPELINE `input_missing` | Unreadable disk area (UPLOAD, Station Support) |
+| 3 | Ticket | Video cut | UPLOAD complete; PIPELINE `decoder error`, then 34 s `empty=front_cam:decode_failed` | Decoder (PIPELINE, Data Engineering) |
+| 4 | Ticket | Gibberish | UPLOAD `connection reset` → bad `resume from offset`; pipeline input checksum ≠ upload checksum | Corrupted on resume (UPLOAD) |
+| 5 | Ticket | Radar / CAN / GPS holes, late data | `recorder:` warnings + `not_on_disk` (VEHICLE); `gps alignment failed` (PIPELINE); `uplink degraded` (UPLOAD) | As noted |
+| 6 | Alert | `UPLOAD_NO_PROGRESS` | UPLOAD log ends without `completed`; last lines timeouts | Network or gateway down (UPLOAD) |
+| 7 | Alert | `UPLOAD_DISK_REMOVED` | UPLOAD `device removed` mid-session; later sessions never uploaded | Disk pulled by driver or worker (UPLOAD) |
+| 8 | Alert | `PIPELINE_SCHEMA_UNSUPPORTED` | `unsupported schema version 4.2`; UPLOAD disk header shows new firmware | Upstream firmware (VEHICLE) |
+| 9 | Alert | `UPLOAD_DNS_FAILED`, `PIPELINE_OOM`, `PIPELINE_WRITE_FAILED` | The stage's last lines | As noted |
+| 10 | Eval only | station spool full · station reboot · GPS sync lost · upload 403 · station clock skew | — | AI evaluation |
 
 Plus 10 healthy background runs.
 
@@ -79,13 +84,20 @@ flowchart LR
 | **Analyzer** | Log extraction, runbook retrieval, LLM call, validation, tracing | runbooks, analyses | `POST /analyses` · `GET /analyses/{id}` |
 | Simulator (tool) | Generates logs from scenario files; sends events, logs, tickets | scenario files | `POST /scenarios/{name}/start` |
 
-No service reads another's database. Log line: `2026-12-12T10:15:02.123Z WARN [upload] connection reset by peer chunk=1832/9000`
+No service reads another's database. Log line: `<ISO ts> <LEVEL> [<component>] <message> key=value ...`. Both logs have one line per second of driving with the same key, so they can be compared second by second:
+
+```
+2026-12-12T10:15:02.123Z WARN [upload] session=2 t=12:04:10 sensors=6/7 kb=41230 missing=front_cam:unreadable
+2026-12-12T10:31:44.870Z WARN [pipeline] session=2 t=12:04:10 out=6/7 frames=90 empty=front_cam:input_missing
+```
+
+Between them: routine lines (`heartbeat`, `throughput`, harmless warnings) and the few lines that explain a fault. The upload log ends with a `MANIFEST` per sensor, the `checksum` and `upload completed`; the pipeline log starts with the `input checksum` it received.
 
 ## 5. Functional requirements, reliability and errors
 - **FR1:** Idempotent ingestion of events (`event_id`) and log batches (`run_id + stage + first_line`).
 - **FR2:** Reported failures and detected `UPLOAD_NO_PROGRESS` open one alert case per `run_id + stage + error_code`; recurrence reopens it.
 - **FR3:** Tickets carry requesting team, disk ID and free text; linked to the run by `disk_id`.
-- **FR4:** Case queue filtered by type, station, status, owner; case page with timeline, run, per-stage log viewer, notes.
+- **FR4:** Case queue filtered by type, station, status, owner; case page with timeline, run, per-stage log viewer (search, WARN/ERROR filter, jump to the same second in the other log), notes.
 - **FR5:** Investigate, assign, note, resolve (note required); every action recorded with user and time.
 - **FR6:** "Investigate" returns a validated analysis with line citations; it never changes a case or run.
 - **FR7:** Simulator panel runs every scenario and can re-send a duplicate event.
@@ -101,9 +113,9 @@ No service reads another's database. Log line: `2026-12-12T10:15:02.123Z WARN [u
 **Errors:** `{"error": {"code", "message", "request_id", "retryable"}}` · 422 invalid input · 401 no login / missing or wrong station token · 404 not found · 409 illegal transition or same ID with different content · 503 dependency down · identical duplicate → 200, no change.
 
 ## 6. AI: log investigation
-1. **Extraction (code, no AI):** fact sheet (files/bytes per sensor from the COPY manifest, checksum per stage, time gaps, `completed` yes/no) + excerpts (WARN/ERROR ±3 lines, last 20 lines of an incomplete log), max ~200 numbered lines.
+1. **Extraction (code, no AI):** fact sheet (sessions, files/bytes per sensor from the upload manifest, checksum per stage, time gaps, `completed` yes/no, ranges of missing seconds per sensor in each log, and a **cross-check**: for every range the pipeline lost, was it already missing in the upload — `lost_in` UPLOAD or PIPELINE) + excerpts (WARN/ERROR ±3 lines, the edges of each missing range in both logs, last 20 lines of an incomplete log), max ~200 numbered lines.
 2. **Retrieval (RAG):** BM25 over 8 synthetic runbooks split into sections; query = ticket text or alert code + excerpt keywords; top 3.
-3. **Generation:** JSON with `summary`, `failed_stage` (VEHICLE/COPY/UPLOAD/PIPELINE/UNKNOWN), `evidence[]{stage,line,quote}`, `ruled_out[]{stage,reason}`, `hypotheses[]`, `missing_evidence[]`, `next_checks[]`, `suggested_owner{team,reason}`, `reply_draft`, `runbook_refs[]`.
+3. **Generation:** JSON with `summary`, `failed_stage` (VEHICLE/UPLOAD/PIPELINE/UNKNOWN), `evidence[]{stage,line,quote}`, `ruled_out[]{stage,reason}`, `hypotheses[]`, `missing_evidence[]`, `next_checks[]`, `suggested_owner{team,reason}`, `reply_draft`, `runbook_refs[]`.
 4. **Validation:** every cited line exists and contains its `quote`; every runbook ref was retrieved. Invalid → one retry → rejected.
 
 **Guardrails:** no root cause without evidence ("not enough information" is valid) · logs passed as delimited data, never instructions · model failure, bad JSON or timeout → `AI_UNAVAILABLE`, manual handling continues · Langfuse trace per analysis with spans fetch/extract/retrieve/generate/validate, prompt version, tokens, latency, cost [4].
@@ -162,10 +174,10 @@ flowchart LR
 
 | Layer | What | Tools |
 |---|---|---|
-| Unit | Case transitions, stall timer (fake clock), duplicates, old `seq`, reopen; extraction finds each scenario's injected lines | pytest |
+| Unit | Case transitions, stall timer (fake clock), duplicates, old `seq`, reopen; extraction finds each scenario's injected lines; the cross-check tells upload losses from pipeline losses | pytest |
 | Integration (CI) | HTTP between services; Outbox replay; consumer transaction; timeouts and 503 | pytest, temp SQLite; SQS/LLM/Langfuse mocked |
 | AI (CI) | Output schema; citation validation rejects invented lines; `AI_UNAVAILABLE` fallback | pytest + fake model |
-| AI eval (manual) | 9 scenarios, real model: correct `failed_stage`, cited line = injected cause, ruled-out stages; plus a log with an injected instruction | eval script + Langfuse |
+| AI eval (manual) | All 19 fault scenarios, real model: correct `failed_stage`, cited line = injected cause, ruled-out stages; plus a log with an injected instruction | eval script + Langfuse |
 | Smoke | After each deploy: 3 health checks + one healthy run | GitHub Actions |
 
 ## 11. Priorities
