@@ -118,6 +118,8 @@ Between them: routine lines (`heartbeat`, `throughput`, harmless warnings) and t
 3. **Generation:** JSON with `summary`, `failed_stage` (VEHICLE/UPLOAD/PIPELINE/UNKNOWN), `evidence[]{stage,line,quote}`, `ruled_out[]{stage,reason}`, `hypotheses[]`, `missing_evidence[]`, `next_checks[]`, `suggested_owner{team,reason}`, `reply_draft`, `runbook_refs[]`.
 4. **Validation:** every cited line exists and contains its `quote`; every runbook ref was retrieved. Invalid → one retry → rejected.
 
+**Model:** Claude Sonnet 5 on Amazon Bedrock, effort `low` (configurable by env). Measured on the two video scenarios: ~12 s, both correct and valid; Opus 5.5 at effort `medium` took ~30 s, over the 20 s limit.
+
 **Guardrails:** no root cause without evidence ("not enough information" is valid) · logs passed as delimited data, never instructions · model failure, bad JSON or timeout → `AI_UNAVAILABLE`, manual handling continues · Langfuse trace per analysis with spans fetch/extract/retrieve/generate/validate, prompt version, tokens, latency, cost [4].
 
 ## 7. Data model
