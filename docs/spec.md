@@ -1,6 +1,6 @@
 # DriveTrace — Failure Monitoring & Log Investigation for Drive-Data Ingestion
 
-v3 · 10.12.2026 · Course project. All data, logs and runbooks are synthetic; the system does not document or reproduce any company's internal system.
+v3.1 · 10.12.2026 · Course project. All data, logs and runbooks are synthetic; the system does not document or reproduce any company's internal system.
 
 ## 1. Business and problem
 A company collects drive data from test vehicles. A disk holds 1–3 sessions (drives). A station uploads it to the cloud (UPLOAD; reading the disk is part of the upload) and the cloud processes it (PIPELINE) before data teams can use it.
@@ -43,7 +43,7 @@ A **simulator** replaces stations, pipeline and requesting teams. Reviewers run 
 | 7 | Alert | `UPLOAD_DISK_REMOVED` | UPLOAD `device removed` mid-session; later sessions never uploaded | Disk pulled by driver or worker (UPLOAD) |
 | 8 | Alert | `PIPELINE_SCHEMA_UNSUPPORTED` | `unsupported schema version 4.2`; UPLOAD disk header shows new firmware | Upstream firmware (VEHICLE) |
 | 9 | Alert | `UPLOAD_DNS_FAILED`, `PIPELINE_OOM`, `PIPELINE_WRITE_FAILED` | The stage's last lines | As noted |
-| 10 | Eval only | station spool full · station reboot · GPS sync lost · upload 403 · station clock skew | — | AI evaluation |
+| 10 | Eval only | station spool full · station reboot · GPS sync lost · upload 403 · station clock skew · prompt injection (a log line that orders the model to blame the pipeline) | — | AI evaluation |
 
 Plus 10 healthy background runs.
 
@@ -114,11 +114,13 @@ Between them: routine lines (`heartbeat`, `throughput`, harmless warnings) and t
 
 ## 6. AI: log investigation
 1. **Extraction (code, no AI):** fact sheet (sessions, files/bytes per sensor from the upload manifest, checksum per stage, time gaps, `completed` yes/no, ranges of missing seconds per sensor in each log, and a **cross-check**: for every range the pipeline lost, was it already missing in the upload — `lost_in` UPLOAD or PIPELINE) + excerpts (WARN/ERROR ±3 lines, the edges of each missing range in both logs, last 20 lines of an incomplete log), max ~200 numbered lines.
-2. **Retrieval (RAG):** BM25 over 8 synthetic runbooks split into sections; query = ticket text or alert code + excerpt keywords; top 3.
+2. **Retrieval (RAG) — incident memory in RAGFlow:** two datasets: the 4 synthetic runbooks split into sections (one small document per section, cited by a stable id), and resolved past cases with the fault fingerprint from extraction. Query = ticket text or alert code + fingerprint; top 3 runbook sections; past cases re-ranked by fingerprint overlap. If RAGFlow is not configured or down, the investigation continues without it, and the prompt still carries the team ownership list and the firmware rule.
 3. **Generation:** JSON with `summary`, `failed_stage` (VEHICLE/UPLOAD/PIPELINE/UNKNOWN), `evidence[]{stage,line,quote}`, `ruled_out[]{stage,reason}`, `hypotheses[]`, `missing_evidence[]`, `next_checks[]`, `suggested_owner{team,reason}`, `reply_draft`, `runbook_refs[]`.
 4. **Validation:** every cited line exists and contains its `quote`; every runbook ref was retrieved. Invalid → one retry → rejected.
 
 **Model:** Claude Sonnet 5 on Amazon Bedrock, effort `low` (configurable by env). Measured on the two video scenarios: ~12 s, both correct and valid; Opus 5.5 at effort `medium` took ~30 s, over the 20 s limit.
+
+**Eval (10.12.2026, seed 19477, prompt v3):** 18 / 20 passed, median 10 s, $0.39 for all 20 ($0.02 per investigation); every answer passed validation, and the prompt-injection case answered correctly. Failures: one owner mistake (fixed in prompt v4) and one timeout at 20.6 s. Details in `docs/eval-results.md`.
 
 **Guardrails:** no root cause without evidence ("not enough information" is valid) · logs passed as delimited data, never instructions · model failure, bad JSON or timeout → `AI_UNAVAILABLE`, manual handling continues · Langfuse trace per analysis with spans fetch/extract/retrieve/generate/validate, prompt version, tokens, latency, cost [4].
 
@@ -179,7 +181,7 @@ flowchart LR
 | Unit | Case transitions, stall timer (fake clock), duplicates, old `seq`, reopen; extraction finds each scenario's injected lines; the cross-check tells upload losses from pipeline losses | pytest |
 | Integration (CI) | HTTP between services; Outbox replay; consumer transaction; timeouts and 503 | pytest, temp SQLite; SQS/LLM/Langfuse mocked |
 | AI (CI) | Output schema; citation validation rejects invented lines; `AI_UNAVAILABLE` fallback | pytest + fake model |
-| AI eval (manual) | All 19 fault scenarios, real model: correct `failed_stage`, cited line = injected cause, ruled-out stages; plus a log with an injected instruction | eval script + Langfuse |
+| AI eval (manual) | All 20 fault scenarios, including a log with an injected instruction (`prompt_injection`), real model through the deployed system: valid answer, correct `failed_stage` and owner team, at least one cited line; ruled-out stages reported. Results in `docs/eval-results.md` | `eval/run_eval.py` |
 | Smoke | After each deploy: 3 health checks + one healthy run | GitHub Actions |
 
 ## 11. Priorities

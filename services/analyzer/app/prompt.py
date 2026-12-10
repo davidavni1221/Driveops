@@ -12,7 +12,7 @@ from app.extraction import Extraction
 from app.knowledge import SearchResult
 
 # Bump when the instructions change, so every stored analysis says which prompt made it.
-PROMPT_VERSION = "investigate-v3"
+PROMPT_VERSION = "investigate-v4"
 
 SYSTEM = """You investigate failures in drive-data ingestion. A disk recorded in a test \
 vehicle holds 1-3 sessions (drives). A station uploads it to cloud storage (UPLOAD), then \
@@ -41,8 +41,9 @@ the logs do not prove a cause; then say what is missing. "Not enough information
 5. suggested_owner is the team that owns the cause. Vehicle: sensors, recorder, cabling, \
 firmware in the car. Station Support: the upload stations, their disks, power, cables, \
 clocks and spool disks, and the vehicle disks. Infrastructure: networks, DNS, the upload \
-gateway and links, upload tokens and credentials, cloud storage. Data Engineering: the \
-pipeline code, workers, decoders and supported schemas.
+gateway and links, upload tokens and credentials, cloud storage and volumes (including \
+the pipeline's output volume). Data Engineering: the pipeline code, workers, decoders and \
+supported schemas.
 6. runbook_refs and past_cases may contain only ids given in <runbooks> and <past_cases>. \
 If the past cases show the same fault, say so and reuse what fixed it. If none match, \
 say this looks like a new problem; do not pretend it happened before.
