@@ -27,7 +27,7 @@ jobs:
       # Keep running the other folders when one fails, to see all failures at once.
       fail-fast: false
       matrix:
-        folder: [shared, services/telemetry, services/cases, services/analyzer, simulator, deploy]
+        folder: [shared, services/telemetry, services/cases, services/analyzer, simulator, deploy, eval]
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6

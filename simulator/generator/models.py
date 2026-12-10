@@ -82,6 +82,9 @@ class StagePlan(Strict):
     header: dict[str, str] = {}
     # UPLOAD only: the data the pipeline received differs from what the station sent.
     checksum_mismatch: bool = False
+    # The stage runs this many times slower than usual (e.g. 20 on a backup link):
+    # the time between its lines grows, so the log really shows the slowness.
+    slow_factor: float = Field(default=1, ge=1, le=100)
 
     @model_validator(mode="after")
     def error_code_only_when_failed(self) -> "StagePlan":

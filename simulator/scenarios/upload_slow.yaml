@@ -2,13 +2,14 @@ name: upload_slow
 type: ticket
 description: >
   The station's fiber line was down, so it uploaded over the backup LTE link, about
-  twenty times slower. Nothing is lost; the data just arrived late.
+  twenty times slower: hours instead of minutes. Nothing is lost; the data just arrived late.
 disk_id: D-8404
 ticket:
   team: Mapping
-  text: "D-8404 — the drive from Sunday arrived a day late."
+  text: "D-8404 — this drive took hours longer than usual to show up after it was handed in."
 stages:
   UPLOAD:
+    slow_factor: 20
     inject:
       - at: 0.1
         lines:
