@@ -151,7 +151,7 @@ def read_case_logs(
     conn: Conn,
     telemetry: Telemetry,
     _user: User,
-    stage: Literal["COPY", "UPLOAD", "PIPELINE"],
+    stage: Literal["UPLOAD", "PIPELINE"],
     from_line: Annotated[int, Query(alias="from", ge=1)] = 1,
     to_line: Annotated[int | None, Query(alias="to", ge=1)] = None,
     level: Annotated[str | None, Query(max_length=40, description="e.g. WARN,ERROR")] = None,

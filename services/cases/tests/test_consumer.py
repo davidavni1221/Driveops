@@ -13,7 +13,7 @@ from app.main import create_app
 from app.models import AlertMessage
 
 
-def alert(message_id="run-1-0007", code="COPY_DEVICE_REMOVED", **changes) -> dict:
+def alert(message_id="run-1-0007", code="UPLOAD_DISK_REMOVED", **changes) -> dict:
     body = {
         "message_id": message_id,
         "type": "ALERT",
@@ -21,7 +21,7 @@ def alert(message_id="run-1-0007", code="COPY_DEVICE_REMOVED", **changes) -> dic
         "run_id": "run-1",
         "station_id": "S2",
         "disk_id": "D-5003",
-        "stage": "COPY",
+        "stage": "UPLOAD",
         "message": "read failed errno=ENODEV",
         "detected_at": "2026-12-12T10:00:00.000+00:00",
         "details": {},
@@ -80,8 +80,8 @@ def test_new_alert_opens_an_unassigned_case(client, handle):
     assert (case["type"], case["status"], case["owner_team"]) == ("ALERT", "OPEN", None)
     assert (case["run_id"], case["stage"], case["error_code"]) == (
         "run-1",
-        "COPY",
-        "COPY_DEVICE_REMOVED",
+        "UPLOAD",
+        "UPLOAD_DISK_REMOVED",
     )
     assert case["description"] == "read failed errno=ENODEV"
     assert case["details"] == {"bytes_done": 10}

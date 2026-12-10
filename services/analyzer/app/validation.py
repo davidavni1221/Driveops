@@ -15,8 +15,8 @@ from app.extraction import Extraction
 from app.llm import Investigation
 from app.prompt import neutralize
 
-MIN_QUOTE = 8  # characters: "ok" or "copy" would match almost any line
-PREFIX = re.compile(r"^(COPY|UPLOAD|PIPELINE) \d+ \| ")  # the numbering we add to lines
+MIN_QUOTE = 8  # characters: "ok" or "t=09" would match almost any line
+PREFIX = re.compile(r"^(UPLOAD|PIPELINE) \d+ \| ")  # the numbering we add to lines
 
 
 def _normal(text: str) -> str:

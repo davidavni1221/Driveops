@@ -4,7 +4,7 @@
 "use strict";
 
 const TEAMS = ["Vehicle", "Station Support", "Infrastructure", "Data Engineering"];
-const STAGES = ["COPY", "UPLOAD", "PIPELINE"];
+const STAGES = ["UPLOAD", "PIPELINE"];
 const PAGE = 200; // log lines per page
 const view = document.getElementById("view");
 let timer = null; // auto-refresh of the current page
@@ -243,7 +243,7 @@ function actionsFor(c) {
     {
       class: "primary",
       disabled: !c.run_id,
-      title: c.run_id ? "The AI reads the three stage logs and cites the lines" : "No run linked yet",
+      title: c.run_id ? "The AI compares the upload and pipeline logs and cites the lines" : "No run linked yet",
       onclick: () =>
         attempt(async () => {
           investigate.disabled = true;
@@ -279,7 +279,7 @@ function actionsFor(c) {
 // Resolve, and teach the incident memory what the cause and the fix were.
 function resolveForm(c, note, team) {
   const id = c.case_id;
-  const stage = el("select", {}, ["VEHICLE", "COPY", "UPLOAD", "PIPELINE", "UNKNOWN"].map((s) => el("option", { value: s }, s)));
+  const stage = el("select", {}, ["VEHICLE", "UPLOAD", "PIPELINE", "UNKNOWN"].map((s) => el("option", { value: s }, s)));
   const cause = el("input", { placeholder: "root cause, one sentence", style: "flex:1;min-width:260px" });
   const fix = el("input", { placeholder: "what fixed it", style: "flex:1;min-width:260px" });
   const save = el("input", { type: "checkbox", checked: true });
@@ -327,7 +327,7 @@ function resolveForm(c, note, team) {
 // A resolved case that is not in the memory yet (e.g. the memory was down).
 function rememberLater(c) {
   if (c.status !== "RESOLVED" || c.actions.some((a) => a.type === "REMEMBERED" || a.type === "ALREADY_REMEMBERED")) return null;
-  const stage = el("select", {}, ["VEHICLE", "COPY", "UPLOAD", "PIPELINE", "UNKNOWN"].map((s) => el("option", { value: s }, s)));
+  const stage = el("select", {}, ["VEHICLE", "UPLOAD", "PIPELINE", "UNKNOWN"].map((s) => el("option", { value: s }, s)));
   const cause = el("input", { placeholder: "root cause", style: "flex:1;min-width:260px" });
   const fix = el("input", { placeholder: "what fixed it", style: "flex:1;min-width:260px" });
   const team = el("select", {}, TEAMS.map((t) => el("option", { value: t, selected: t === c.owner_team }, t)));
@@ -584,7 +584,7 @@ function highlight(text, query) {
 // returns the matching lines of the whole stage log, PAGE at a time; clicking a match
 // opens the full log at that line. Everything is in the URL, so Back works.
 async function renderLogs(id, stage, params) {
-  stage = STAGES.includes(stage) ? stage : "COPY";
+  stage = STAGES.includes(stage) ? stage : "UPLOAD";
   const q = params.get("q") || "";
   const level = params.get("level") || "";
   const searching = Boolean(q || level);
@@ -612,7 +612,7 @@ async function renderLogs(id, stage, params) {
     el(
       "div",
       { class: "row tabs" },
-      // Switching stage keeps the search: "reset" in COPY, then in UPLOAD.
+      // Switching stage keeps the search: "front_cam" in UPLOAD, then in PIPELINE.
       STAGES.map((s) => el("button", { class: s === stage ? "active" : "", onclick: () => (location.hash = link(s, filters)) }, s)),
     ),
     el(
@@ -637,12 +637,21 @@ async function renderLogs(id, stage, params) {
   }
 
   const total = page.total_lines;
+  // Both logs have a line per second of driving ("session=2 t=12:04:10"): a link on
+  // such a line finds the same second in the other log, to see where data was lost.
+  const other = STAGES.find((s) => s !== stage);
+  const sameSecond = (text) => {
+    const match = text.match(/session=\d+ t=\d\d:\d\d:\d\d/);
+    return match
+      ? el("a", { class: "twin", href: link(other, { q: match[0] }), title: `the same second in the ${other} log` }, `⇄ ${other}`)
+      : null;
+  };
   const row = (l) => {
     const cls = `${l.level || l.text.split(" ")[1]}${l.line_no === target ? " hl" : ""}`;
     const content = [el("span", { class: "no" }, l.line_no), highlight(l.text, q)];
     return searching
       ? el("a", { class: cls, href: link(stage, { line: l.line_no }), title: "open in the full log" }, ...content)
-      : el("div", { id: `L${l.line_no}`, class: cls }, ...content);
+      : el("div", { id: `L${l.line_no}`, class: cls }, ...content, sameSecond(l.text));
   };
 
   let nav;

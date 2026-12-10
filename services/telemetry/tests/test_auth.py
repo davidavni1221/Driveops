@@ -10,12 +10,12 @@ EVENT = {
     "run_id": "run-1",
     "station_id": "S2",
     "seq": 1,
-    "stage": "COPY",
+    "stage": "UPLOAD",
     "status": "STARTED",
     "progress": {"bytes_done": 0, "bytes_total": 1},
     "ts": "2026-12-12T08:00:00Z",
 }
-LOGS = {"stage": "COPY", "first_line": 1, "lines": ["2026-12-12T08:00:00Z INFO [copy] x"]}
+LOGS = {"stage": "UPLOAD", "first_line": 1, "lines": ["2026-12-12T08:00:00Z INFO [upload] x"]}
 
 
 @pytest.fixture

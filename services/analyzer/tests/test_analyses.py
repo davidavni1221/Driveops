@@ -78,14 +78,14 @@ def test_the_model_gets_logs_memory_and_case(client, world, scenarios):
     for evidence in scenarios["rear_cam_missing"].expected.evidence:
         assert evidence in user
     assert world["run"].disk_id in user and "Perception" in user
-    assert "same fault seen before" in user and "[vehicle#empty-sensor-in-the-manifest]" in user
+    assert "same fault seen before" in user and "[vehicle#sensor-never-recorded]" in user
 
 
 def test_memory_result_is_kept_with_the_analysis(client, world):
     memory = client.post("/analyses", json=a_request(world)).json()["memory"]
     assert memory["available"] and memory["seen_before"]
     assert memory["past_cases"] and all(c.startswith("H-") for c in memory["past_cases"])
-    assert "vehicle#empty-sensor-in-the-manifest" in memory["runbook_refs"]
+    assert "vehicle#sensor-never-recorded" in memory["runbook_refs"]
 
 
 def test_all_log_pages_are_fetched(client, world):
@@ -154,7 +154,7 @@ def test_request_id_reaches_telemetry(client, world):
 
 # --- validation and the one retry --------------------------------------------------
 
-INVENTED = an_investigation(evidence=[Evidence(stage="COPY", line=99999, quote="made up line")])
+INVENTED = an_investigation(evidence=[Evidence(stage="UPLOAD", line=99999, quote="made up line")])
 
 
 def test_invalid_answer_is_retried_once_with_the_problems(client, world):
@@ -166,7 +166,7 @@ def test_invalid_answer_is_retried_once_with_the_problems(client, world):
     first, second = world["llm"].calls
     assert "<validation_feedback>" not in first[1]
     assert second[1].startswith(first[1])  # same prompt, plus the feedback
-    assert "COPY line 99999): this line was not in the logs block" in second[1]
+    assert "UPLOAD line 99999): this line was not in the logs block" in second[1]
     assert analysis["usage"]["input_tokens"] == 200  # both attempts counted
 
 
@@ -176,7 +176,7 @@ def test_second_invalid_answer_is_rejected_and_kept(client, world):
     assert len(world["llm"].calls) == 2  # one retry, not more
     assert analysis["status"] == "REJECTED" and analysis["attempts"] == 2
     assert analysis["problems"] == [
-        "evidence 1 (COPY line 99999): this line was not in the logs block"
+        "evidence 1 (UPLOAD line 99999): this line was not in the logs block"
     ]
     stored = client.get(f"/analyses/{analysis['id']}").json()
     assert stored["status"] == "REJECTED" and stored["problems"] == analysis["problems"]
@@ -184,7 +184,7 @@ def test_second_invalid_answer_is_rejected_and_kept(client, world):
 
 def test_refs_are_checked_against_what_the_memory_returned(client, world):
     good = world["llm"].answers[0]
-    used = good.model_copy(update={"runbook_refs": ["vehicle#empty-sensor-in-the-manifest"]})
+    used = good.model_copy(update={"runbook_refs": ["vehicle#sensor-never-recorded"]})
     world["llm"].answers = [used]
     analysis = client.post("/analyses", json=a_request(world)).json()
     assert analysis["status"] == "VALIDATED" and analysis["attempts"] == 1

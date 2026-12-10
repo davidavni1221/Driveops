@@ -42,7 +42,7 @@ class RememberIn(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    failed_stage: Literal["VEHICLE", "COPY", "UPLOAD", "PIPELINE", "UNKNOWN"]
+    failed_stage: Literal["VEHICLE", "UPLOAD", "PIPELINE", "UNKNOWN"]
     cause: str = Field(min_length=5, max_length=1000)
     fix: str = Field(min_length=5, max_length=1000)
     # Defaults to the case's owner team (set when it was assigned).
@@ -98,7 +98,7 @@ class AlertMessage(BaseModel):
     run_id: Id
     station_id: Id
     disk_id: Id
-    stage: Literal["COPY", "UPLOAD", "PIPELINE"]
+    stage: Literal["UPLOAD", "PIPELINE"]
     message: str = Field(default="", max_length=2000)
     detected_at: str
     details: dict = {}

@@ -29,7 +29,7 @@ from generator.models import load_all
 SETTINGS = Settings(ragflow_api_key="test-key")
 SECTIONS = sum(p.read_text().count("\n## ") for p in RUNBOOKS_DIR.glob("*.md"))
 FAILURES = sorted(n for n, s in load_all().items() if s.type != "healthy")
-NEVER_SEEN = {"gps_sync_lost", "station_clock_skew", "disk_verify_failed"}
+NEVER_SEEN = {"gps_sync_lost", "station_clock_skew", "station_reboot"}
 
 
 @pytest.fixture
@@ -71,7 +71,7 @@ def test_one_runbook_document_per_section():
     refs = [d.meta["ref"] for d in docs]
     assert len(docs) == SECTIONS
     assert len(set(refs)) == len(refs)
-    assert "copy#bad-sectors-and-read-retries" in refs
+    assert "upload#bad-sectors-and-read-retries" in refs
     assert "ownership#deciding-the-owner" in refs
     for doc in docs:
         assert doc.text.startswith(f"Runbook section {doc.meta['ref']}: ")
@@ -80,7 +80,7 @@ def test_one_runbook_document_per_section():
 def test_history_documents_hide_the_scenario_name():
     records = [json.loads(line) for line in HISTORY_FILE.read_text().splitlines()]
     incidents = history_incidents()
-    assert len(incidents) == 60
+    assert len(incidents) == 65
     names = {r["scenario"] for r in records}
     for incident in incidents:
         doc = incident_document(incident)
@@ -90,7 +90,7 @@ def test_history_documents_hide_the_scenario_name():
 
 def test_incident_document_keeps_the_fingerprint_readable():
     incident = Incident(
-        **an_incident(fingerprint=["WARN:copy:read retry sector=# attempt=#", "gap:COPY"])
+        **an_incident(fingerprint=["WARN:upload:read retry sector=# attempt=#", "gap:UPLOAD"])
     )
     doc = incident_document(incident)
     assert doc.name == "incident-C-1.md"
@@ -124,7 +124,7 @@ def test_fingerprint_beats_wording_when_ranking_past_cases():
         return {"content": doc.text, "similarity": similarity}
 
     chunks = [
-        chunk("H-1", ["ERROR:copy:write failed errno=ENOSPC path=/staging"], 0.9),
+        chunk("H-1", ["ERROR:upload:write failed errno=ENOSPC path=/spool"], 0.9),
         chunk("H-2", ["ERROR:pipeline:write failed errno=ENOSPC path=/output"], 0.4),
         chunk("H-2", ["ERROR:pipeline:write failed errno=ENOSPC path=/output"], 0.3),
     ]
@@ -139,22 +139,22 @@ def test_fingerprint_beats_wording_when_ranking_past_cases():
 def test_seed_uploads_everything_once(seeded, fake):
     runbooks = fake.in_dataset("drivetrace-runbooks")
     incidents = fake.in_dataset("drivetrace-incidents")
-    assert len(runbooks) == SECTIONS and len(incidents) == 60
+    assert len(runbooks) == SECTIONS and len(incidents) == 65
     assert all(d["run"] == "DONE" for d in runbooks + incidents)
     assert {d["meta"]["owner_team"] for d in incidents} >= {"Vehicle", "Infrastructure"}
 
     again = seeded.post("/knowledge/seed").json()
     assert again == {
         "runbooks": {"uploaded": 0, "skipped": SECTIONS},
-        "incidents": {"uploaded": 0, "skipped": 60},
+        "incidents": {"uploaded": 0, "skipped": 65},
     }
-    assert len(fake.docs) == SECTIONS + 60
+    assert len(fake.docs) == SECTIONS + 65
 
 
 def test_status_counts_searchable_documents(seeded):
     status = seeded.get("/knowledge/status").json()
     assert status["drivetrace-runbooks"] == {"documents": SECTIONS, "ready": SECTIONS, "failed": 0}
-    assert status["drivetrace-incidents"]["ready"] == 60
+    assert status["drivetrace-incidents"]["ready"] == 65
 
 
 def test_a_resolved_case_is_stored_once(client, fake):
@@ -184,7 +184,7 @@ def test_search_returns_runbooks_and_past_cases(seeded):
     body = {"description": "D-1 rear camera missing", "fingerprint": past.fingerprint}
     result = seeded.post("/knowledge/search", json=body).json()
     assert 1 <= len(result["runbooks"]) <= 3
-    assert "vehicle#empty-sensor-in-the-manifest" in [r["ref"] for r in result["runbooks"]]
+    assert "vehicle#sensor-never-recorded" in [r["ref"] for r in result["runbooks"]]
     assert 1 <= len(result["incidents"]) <= 3
     assert "empty_sensor:rear_cam" in result["incidents"][0]["text"]
     assert result["incidents"][0]["fingerprint_overlap"] == 1.0

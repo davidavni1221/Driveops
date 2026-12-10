@@ -29,9 +29,9 @@ def test_committed_file_is_up_to_date():
 
 
 def test_sixty_resolved_cases(cases):
-    assert len(cases) == 60
-    assert len({c["case_id"] for c in cases}) == 60
-    assert len({c["disk_id"] for c in cases}) == 60
+    assert len(cases) == 65
+    assert len({c["case_id"] for c in cases}) == 65
+    assert len({c["disk_id"] for c in cases}) == 65
     for case in cases:
         assert case["owner_team"] in TEAMS
         assert case["type"] in ("TICKET", "ALERT")
@@ -45,7 +45,7 @@ def test_some_faults_were_never_seen(cases, scenarios):
     """Faults without history test the AI's "new problem" answer."""
     seen = {c["scenario"] for c in cases}
     never = {n for n, s in scenarios.items() if s.type != "healthy"} - seen
-    assert never == {"gps_sync_lost", "station_clock_skew", "disk_verify_failed"}
+    assert never == {"gps_sync_lost", "station_clock_skew", "station_reboot"}
 
 
 def test_past_cases_match_a_new_run_of_the_same_fault(cases, generated):

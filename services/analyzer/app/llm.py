@@ -17,7 +17,7 @@ from pydantic import BaseModel, Field
 
 from shared.errors import DependencyUnavailableError
 
-LogStage = Literal["COPY", "UPLOAD", "PIPELINE"]
+LogStage = Literal["UPLOAD", "PIPELINE"]
 Team = Literal["Vehicle", "Station Support", "Infrastructure", "Data Engineering", "Unknown"]
 
 
@@ -46,7 +46,7 @@ class Owner(BaseModel):
 
 class Investigation(BaseModel):
     summary: str = Field(description="What happened, in two or three sentences")
-    failed_stage: Literal["VEHICLE", "COPY", "UPLOAD", "PIPELINE", "UNKNOWN"]
+    failed_stage: Literal["VEHICLE", "UPLOAD", "PIPELINE", "UNKNOWN"]
     evidence: list[Evidence] = Field(description="The lines that prove the cause")
     ruled_out: list[RuledOut]
     hypotheses: list[str] = Field(description="Other possible causes, if any")

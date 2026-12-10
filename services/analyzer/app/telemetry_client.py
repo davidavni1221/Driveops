@@ -1,4 +1,4 @@
-"""HTTP client for the Telemetry service: the run and its three stage logs.
+"""HTTP client for the Telemetry service: the run and its two stage logs.
 
 Same rules as in Cases: 3 s timeout, X-Request-ID forwarded, a network problem becomes
 TELEMETRY_UNAVAILABLE (503, retryable), an unknown run becomes 404 RUN_NOT_FOUND.
@@ -11,7 +11,7 @@ from shared.request_id import outgoing_headers
 
 TIMEOUT_SECONDS = 3
 PAGE = 2000  # Telemetry returns at most 2,000 lines per request
-STAGES = ("COPY", "UPLOAD", "PIPELINE")
+STAGES = ("UPLOAD", "PIPELINE")
 
 
 class TelemetryClient:

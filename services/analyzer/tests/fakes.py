@@ -53,7 +53,7 @@ def an_investigation(**changes) -> Investigation:
     answer = Investigation(
         summary="The rear camera recorded nothing.",
         failed_stage="VEHICLE",
-        evidence=[Evidence(stage="COPY", line=1, quote="copy started")],
+        evidence=[Evidence(stage="UPLOAD", line=1, quote="upload started")],
         ruled_out=[],
         hypotheses=[],
         missing_evidence=[],

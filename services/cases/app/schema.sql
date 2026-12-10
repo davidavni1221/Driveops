@@ -10,7 +10,7 @@ CREATE TABLE IF NOT EXISTS cases (
     run_id         TEXT,            -- a ticket may not be linked to a run yet
     station_id     TEXT,
     stage          TEXT,            -- alerts: the stage that failed or stalled
-    error_code     TEXT,            -- alerts: COPY_DEVICE_REMOVED, UPLOAD_NO_PROGRESS, ...
+    error_code     TEXT,            -- alerts: UPLOAD_DISK_REMOVED, UPLOAD_NO_PROGRESS, ...
     requester_team TEXT,            -- tickets: who asked
     description    TEXT NOT NULL DEFAULT '',
     owner_team     TEXT,            -- NULL until the operator assigns (spec §3)

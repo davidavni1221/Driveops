@@ -36,6 +36,8 @@ dt { color: #6b7580; }
 .log a { color: inherit; text-decoration: none; }
 .log a:hover { background: #f0f6ff; }
 .log mark { background: #ffe066; padding: 0; }
+.log a.twin { display: inline; padding: 0 0 0 16px; color: #4a6fa5; visibility: hidden; }
+.log div:hover a.twin, .log .hl a.twin { visibility: visible; }
 .log .no { display: inline-block; width: 60px; color: #9aa3ad; user-select: none; }
 .log .WARN { background: #fff6dd; }
 .log .ERROR { background: #ffe4e4; }
@@ -44,4 +46,4 @@ h3 { font-size: 14px; margin: 12px 0 4px; }
 ul { margin: 0; padding-left: 20px; }
 code { font: 12px ui-monospace, Menlo, Consolas, monospace; background: #f0f2f5; padding: 0 4px; border-radius: 3px; }
 .s-VALIDATED { background: #d7f2dc; } .s-REJECTED { background: #ffd6d6; }
-.s-VEHICLE, .s-COPY, .s-UPLOAD, .s-PIPELINE { background: #ffe2c2; } .s-UNKNOWN { background: #e6e9ed; }
+.s-VEHICLE, .s-UPLOAD, .s-PIPELINE { background: #ffe2c2; } .s-UNKNOWN { background: #e6e9ed; }

@@ -142,7 +142,7 @@ def test_progress_just_in_time_means_no_alert(station, clock, check, sql):
 # --- when not to alert ---------------------------------------------------------
 
 
-@pytest.mark.parametrize("stage", ["COPY", "PIPELINE"])
+@pytest.mark.parametrize("stage", ["PIPELINE"])
 def test_only_upload_is_watched(station, clock, check, stage):
     station.send(stage=stage, done=100)
     clock.advance(300)
