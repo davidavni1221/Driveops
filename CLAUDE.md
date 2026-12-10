@@ -21,7 +21,7 @@ Course mid-project (services, REST, Git/PRs, CI/CD, tests, AWS, AI). DriveTrace 
 - Python 3.12, FastAPI, Pydantic v2, SQLite (one DB file per service), `httpx` for service-to-service calls.
 - UI: plain HTML + vanilla JS served by the Cases service (no build step).
 - AWS: EC2 (Docker Compose), SQS + DLQ, IAM Role on EC2. `boto3`.
-- AI: LLM via API (provider configurable by env), BM25 via `rank_bm25`, tracing with Langfuse SDK.
+- AI: LLM via API (provider configurable by env), retrieval in RAGFlow (runbooks + past cases), tracing with Langfuse SDK.
 - Tests: `pytest`, `pytest-asyncio`; lint with `ruff`.
 - CI/CD: GitHub Actions.
 
@@ -73,7 +73,7 @@ Plus `healthy` (used for 10 background runs). Generation must be deterministic w
 
 **AI investigation (Analyzer):**
 1. Extraction (pure code): fact sheet (sessions, manifest per sensor, checksums per stage, time gaps, completed yes/no, missing-seconds ranges per log, cross-check `lost_in` UPLOAD/PIPELINE) + excerpts (WARN/ERROR ±3 lines, edges of missing ranges, last 20 lines of incomplete logs), max ~200 numbered lines.
-2. Retrieval: BM25 over runbook sections, top 3.
+2. Retrieval: RAGFlow over runbook sections (top 3) and past resolved cases (re-ranked by fingerprint overlap); if RAGFlow is off, continue without it.
 3. Generation: JSON with `summary, failed_stage, evidence[{stage,line,quote}], ruled_out[{stage,reason}], hypotheses[], missing_evidence[], next_checks[], suggested_owner{team,reason}, reply_draft, runbook_refs[]`.
 4. Validation: every cited line exists and contains `quote`; every runbook ref was retrieved. Invalid → retry once → reject.
 - Logs go inside clear delimiters and are treated as data, never instructions.
@@ -88,7 +88,7 @@ Transactional outbox (Telemetry), idempotent consumer (Cases), `seq` ordering, s
 2. **Simulator + log generator:** scenario YAMLs, deterministic noisy logs, unit tests that each scenario contains its injected lines.
 3. **Telemetry:** runs, events (idempotent), log ingestion, context and log query endpoints, stall detector, outbox + publisher (SQS mocked in tests).
 4. **Cases:** SQS consumer (idempotent), ticket API, case transitions, UI (queue, case page, log viewer, simulator panel).
-5. **Analyzer:** extraction, runbooks + BM25, LLM call with fake model in tests, validation, Langfuse.
+5. **Analyzer:** extraction, runbooks + RAGFlow retrieval, LLM call with fake model in tests, validation, Langfuse.
 6. **AWS:** EC2 + SQS/DLQ + IAM role, CD workflow, smoke test.
 7. **Eval + polish:** eval script over all scenarios, demo rehearsal, spec update.
 
