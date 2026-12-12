@@ -29,8 +29,14 @@ function badge(value) {
   return el("span", { class: `badge s-${value}` }, value);
 }
 
+// The services store UTC with a zone ("...Z" / "+00:00"). Show it in the browser's
+// local time, European style: 12.12.2026 10:15:30.
 function when(ts) {
-  return ts ? ts.replace("T", " ").slice(0, 19) : "—";
+  const d = ts ? new Date(ts) : null;
+  if (!d || isNaN(d)) return ts || "—";
+  const two = (n) => String(n).padStart(2, "0");
+  return `${two(d.getDate())}.${two(d.getMonth() + 1)}.${d.getFullYear()} ` +
+    `${two(d.getHours())}:${two(d.getMinutes())}:${two(d.getSeconds())}`;
 }
 
 function showError(message) {
