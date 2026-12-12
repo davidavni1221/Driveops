@@ -156,54 +156,148 @@ function select(name, options, value) {
   );
 }
 
+// The statuses still being worked on. RESOLVED cases get their own table below.
+const OPEN_STATUSES = ["OPEN", "INVESTIGATING", "ASSIGNED"];
+
+// Queue columns. value() is what a column sorts by; firstDir is the direction of the
+// first click (times and numbers: newest/highest first).
+const QUEUE_COLUMNS = [
+  { key: "id", title: "#", firstDir: "desc", value: (c) => c.case_id },
+  { key: "type", title: "Type", value: (c) => c.type },
+  // Workflow order, not alphabetical: OPEN → INVESTIGATING → ASSIGNED → RESOLVED.
+  { key: "status", title: "Status", value: (c) => [...OPEN_STATUSES, "RESOLVED"].indexOf(c.status) },
+  { key: "disk", title: "Disk", value: (c) => c.disk_id },
+  { key: "station", title: "Station", value: (c) => c.station_id },
+  { key: "code", title: "Stage / code", value: (c) => stageOrTeam(c) },
+  { key: "summary", title: "Summary", value: (c) => c.description },
+  { key: "owner", title: "Owner", value: (c) => c.owner_team },
+  { key: "opened", title: "Opened", firstDir: "desc", value: (c) => c.opened_at },
+  { key: "updated", title: "Updated", firstDir: "desc", value: (c) => c.updated_at },
+];
+const DEFAULT_SORT = { key: "updated", dir: "desc" };
+
+function stageOrTeam(c) {
+  return c.type === "ALERT" ? `${c.stage} ${c.error_code}` : c.requester_team;
+}
+
+// Empty values (no station, unassigned) always go last, in both directions.
+// Times sort as text: they are all UTC ISO strings of the same shape.
+function sortCases(cases, { key, dir }) {
+  const column = QUEUE_COLUMNS.find((c) => c.key === key) || QUEUE_COLUMNS.find((c) => c.key === DEFAULT_SORT.key);
+  const sign = dir === "asc" ? 1 : -1;
+  const empty = (v) => v == null || v === "";
+  return [...cases].sort((a, b) => {
+    const x = column.value(a);
+    const y = column.value(b);
+    if (empty(x) !== empty(y)) return empty(x) ? 1 : -1;
+    const order = typeof x === "number" ? x - y : String(x ?? "").localeCompare(String(y ?? ""));
+    return sign * order || b.case_id - a.case_id; // ties: newest case first
+  });
+}
+
 async function renderQueue(params) {
+  const status = OPEN_STATUSES.includes(params.get("status")) ? params.get("status") : "";
+  const sort = {
+    key: QUEUE_COLUMNS.some((c) => c.key === params.get("sort")) ? params.get("sort") : DEFAULT_SORT.key,
+    dir: ["asc", "desc"].includes(params.get("dir")) ? params.get("dir") : DEFAULT_SORT.dir,
+  };
+  const statusSelect = el(
+    "select",
+    { name: "status" },
+    el("option", { value: "" }, "all open statuses"),
+    OPEN_STATUSES.map((s) => el("option", { value: s, selected: s === status }, s)),
+  );
   const filters = [
     select("type", ["ALERT", "TICKET"], params.get("type")),
-    select("status", ["OPEN", "INVESTIGATING", "ASSIGNED", "RESOLVED"], params.get("status")),
+    statusSelect,
     select("station_id", ["S1", "S2", "S3"], params.get("station_id")),
     select("owner_team", ["UNASSIGNED", ...TEAMS], params.get("owner_team")),
   ];
-  for (const f of filters) {
-    f.addEventListener("change", () => {
-      const query = new URLSearchParams();
-      for (const g of filters) if (g.value) query.set(g.name, g.value);
-      location.hash = `#/queue?${query}`;
-    });
-  }
-  const body = el("tbody");
+  // Filters and sort live in the URL, so a refresh or "back" keeps them.
+  const go = (newSort) => {
+    const query = new URLSearchParams();
+    for (const g of filters) if (g.value) query.set(g.name, g.value);
+    if (newSort.key !== DEFAULT_SORT.key || newSort.dir !== DEFAULT_SORT.dir) {
+      query.set("sort", newSort.key);
+      query.set("dir", newSort.dir);
+    }
+    location.hash = `#/queue?${query}`;
+  };
+  for (const f of filters) f.addEventListener("change", () => go(sort));
+
+  // Clicking a header sorts by it; clicking it again flips the direction.
+  const header = () =>
+    el(
+      "thead",
+      {},
+      el(
+        "tr",
+        {},
+        QUEUE_COLUMNS.map((c) => {
+          const active = c.key === sort.key;
+          const next = active ? (sort.dir === "asc" ? "desc" : "asc") : c.firstDir || "asc";
+          return el(
+            "th",
+            { class: "sortable", title: `sort by ${c.title}`, onclick: () => go({ key: c.key, dir: next }) },
+            c.title,
+            active ? (sort.dir === "asc" ? " ▲" : " ▼") : "",
+          );
+        }),
+      ),
+    );
+
+  const openTitle = el("h2", {}, "Open cases");
+  const resolvedTitle = el("h2", {}, "Resolved");
+  const openBody = el("tbody");
+  const resolvedBody = el("tbody");
   view.replaceChildren(
     el("h1", {}, "Case queue"),
-    el("div", { class: "row" }, filters, el("span", { class: "muted" }, "refreshes every 5 s")),
-    el(
-      "table",
-      {},
-      el("thead", {}, el("tr", {}, ["#", "Type", "Status", "Disk", "Station", "Stage / code", "Summary", "Owner", "Updated"].map((h) => el("th", {}, h)))),
-      body,
-    ),
+    el("div", { class: "row" }, filters, el("span", { class: "muted" }, "refreshes every 5 s · click a column to sort")),
+    openTitle,
+    el("table", {}, header(), openBody),
+    resolvedTitle,
+    el("table", {}, header(), resolvedBody),
   );
+
+  const fill = (body, cases, emptyText) => {
+    body.replaceChildren(
+      ...sortCases(cases, sort).map((c) =>
+        el(
+          "tr",
+          { class: "link", onclick: () => (location.hash = `#/case/${c.case_id}`) },
+          el("td", {}, c.case_id),
+          el("td", {}, c.type),
+          el("td", {}, badge(c.status)),
+          el("td", {}, c.disk_id),
+          el("td", {}, c.station_id || "—"),
+          el("td", {}, stageOrTeam(c)),
+          el("td", {}, c.description.slice(0, 80)),
+          el("td", {}, c.owner_team || el("span", { class: "muted" }, "unassigned")),
+          el("td", {}, when(c.opened_at)),
+          el("td", {}, when(c.updated_at)),
+        ),
+      ),
+    );
+    if (!cases.length) body.replaceChildren(el("tr", {}, el("td", { colspan: QUEUE_COLUMNS.length, class: "muted" }, emptyText)));
+  };
 
   const load = () =>
     attempt(async () => {
-      const query = new URLSearchParams(params);
-      const cases = await api("GET", `/cases?${query}`);
-      body.replaceChildren(
-        ...cases.map((c) =>
-          el(
-            "tr",
-            { class: "link", onclick: () => (location.hash = `#/case/${c.case_id}`) },
-            el("td", {}, c.case_id),
-            el("td", {}, c.type),
-            el("td", {}, badge(c.status)),
-            el("td", {}, c.disk_id),
-            el("td", {}, c.station_id || "—"),
-            el("td", {}, c.type === "ALERT" ? `${c.stage} ${c.error_code}` : c.requester_team),
-            el("td", {}, c.description.slice(0, 80)),
-            el("td", {}, c.owner_team || el("span", { class: "muted" }, "unassigned")),
-            el("td", {}, when(c.updated_at)),
-          ),
-        ),
-      );
-      if (!cases.length) body.replaceChildren(el("tr", {}, el("td", { colspan: 9, class: "muted" }, "No cases.")));
+      // Type, station and owner apply to both tables; the status filter only to the open one.
+      const common = new URLSearchParams();
+      for (const name of ["type", "station_id", "owner_team"]) if (params.get(name)) common.set(name, params.get(name));
+      const open = new URLSearchParams(common);
+      for (const s of status ? [status] : OPEN_STATUSES) open.append("status", s);
+      const resolved = new URLSearchParams(common);
+      resolved.set("status", "RESOLVED");
+      const [openCases, resolvedCases] = await Promise.all([
+        api("GET", `/cases?${open}`),
+        api("GET", `/cases?${resolved}`),
+      ]);
+      openTitle.textContent = `Open cases (${openCases.length})`;
+      resolvedTitle.textContent = `Resolved (${resolvedCases.length})`;
+      fill(openBody, openCases, "No open cases.");
+      fill(resolvedBody, resolvedCases, "No resolved cases.");
     });
   await load();
   timer = setInterval(load, 5000);

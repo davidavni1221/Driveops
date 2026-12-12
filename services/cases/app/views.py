@@ -19,6 +19,10 @@ def list_cases(conn: sqlite3.Connection, filters: dict, limit: int = 200) -> lis
     for column, value in filters.items():
         if column == "owner_team" and value == "UNASSIGNED":
             where.append("owner_team IS NULL")
+        elif isinstance(value, list):  # several allowed values, e.g. the open statuses
+            if value:
+                where.append(f"{column} IN ({', '.join('?' * len(value))})")
+                params.extend(value)
         elif value is not None:
             # Column names come from the API's fixed parameters, never from user text.
             where.append(f"{column} = ?")

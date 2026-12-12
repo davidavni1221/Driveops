@@ -42,6 +42,10 @@ def test_queue_lists_everything_newest_first(client, cases, clock):
         ({"station_id": "S2"}, {"alert_s2"}),
         ({"type": "TICKET", "station_id": "S1"}, {"ticket"}),
         ({"status": "INVESTIGATING"}, {"alert_s3"}),
+        # The open queue: several statuses at once (?status=OPEN&status=INVESTIGATING).
+        ({"status": ["OPEN", "INVESTIGATING"]}, {"ticket", "alert_s2", "alert_s3", "no_run"}),
+        ({"status": ["OPEN"]}, {"ticket", "alert_s2", "no_run"}),
+        ({"status": ["ASSIGNED", "RESOLVED"]}, set()),
         ({"owner_team": "Vehicle"}, {"alert_s3"}),
         ({"owner_team": "UNASSIGNED"}, {"ticket", "alert_s2", "no_run"}),
     ],
@@ -56,7 +60,13 @@ def test_queue_filters(client, cases, params, expected):
 
 
 @pytest.mark.parametrize(
-    "params", [{"status": "CLOSED"}, {"type": "BUG"}, {"owner_team": "Nobody"}]
+    "params",
+    [
+        {"status": "CLOSED"},
+        {"status": ["OPEN", "CLOSED"]},
+        {"type": "BUG"},
+        {"owner_team": "Nobody"},
+    ],
 )
 def test_unknown_filter_values_are_rejected(client, params):
     assert client.get("/cases", params=params).status_code == 422

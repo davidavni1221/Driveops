@@ -127,11 +127,12 @@ def queue(
     conn: Conn,
     _user: User,
     type: CaseType | None = None,
-    status: Status | None = None,
+    status: Annotated[list[Status] | None, Query()] = None,
     station_id: Id | None = None,
     owner_team: Team | Literal["UNASSIGNED"] | None = None,
 ) -> list[Case]:
-    """The case queue (FR4), newest activity first."""
+    """The case queue (FR4), newest activity first.
+    status may repeat: ?status=OPEN&status=INVESTIGATING matches either."""
     filters = {"type": type, "status": status, "station_id": station_id, "owner_team": owner_team}
     return list_cases(conn, filters)
 
