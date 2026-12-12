@@ -24,6 +24,16 @@ def test_ui_files_are_served_without_login(anonymous, path, kind):
     assert kind in response.headers["content-type"]
 
 
+@pytest.mark.parametrize("path", ["/ui/", "/ui/app.js", "/ui/style.css"])
+def test_ui_files_are_checked_for_changes_on_every_load(anonymous, path):
+    """After a deploy the browser must pick up the new app.js without a hard refresh."""
+    response = anonymous.get(path)
+    assert response.headers["cache-control"] == "no-cache"
+    # An unchanged file costs only a 304, not the whole file.
+    again = anonymous.get(path, headers={"if-none-match": response.headers["etag"]})
+    assert again.status_code == 304
+
+
 def test_page_loads_its_script_and_style(anonymous):
     html = anonymous.get("/ui/").text
     assert 'src="app.js"' in html

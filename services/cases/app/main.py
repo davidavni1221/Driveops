@@ -20,6 +20,18 @@ from shared.errors import install_error_handlers
 from shared.logging_config import configure_logging
 from shared.request_id import RequestIdMiddleware
 
+
+class UiFiles(StaticFiles):
+    """The UI files, with "Cache-Control: no-cache": the browser may keep a copy but must
+    ask first if it changed (a cheap 304 when not). Without it, after a deploy the
+    browser kept running the old app.js until a hard refresh."""
+
+    async def get_response(self, path, scope):
+        response = await super().get_response(path, scope)
+        response.headers["Cache-Control"] = "no-cache"
+        return response
+
+
 SERVICE = "cases"
 STATIC = Path(__file__).parent / "static"
 logger = logging.getLogger(__name__)
@@ -78,7 +90,7 @@ def create_app(
         return {"status": "ok", "service": SERVICE}
 
     # The UI: static files, no build step. They hold no data; every API call needs a login.
-    app.mount("/ui", StaticFiles(directory=STATIC, html=True), name="ui")
+    app.mount("/ui", UiFiles(directory=STATIC, html=True), name="ui")
 
     @app.get("/", include_in_schema=False)
     def home() -> RedirectResponse:
