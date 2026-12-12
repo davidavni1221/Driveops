@@ -15,11 +15,13 @@ docker compose up -d --build --wait --wait-timeout 180
 
 echo "== incident memory: load runbooks and past cases (already loaded ones are skipped)"
 # A RAGFlow problem must not fail the deploy: investigations still work, only without memory.
+# "< /dev/null": this script itself arrives on stdin (ssh ... bash -s < deploy.sh), and
+# "exec -T" would read the rest of it, so the smoke test below silently never ran.
 docker compose exec -T analyzer python -c "
 import urllib.request
 r = urllib.request.Request('http://localhost:8000/knowledge/seed', method='POST')
 print(urllib.request.urlopen(r, timeout=120).read().decode())
-" || echo "WARNING: memory seed failed (is RAGFlow up and RAGFLOW_API_KEY set?)"
+" < /dev/null || echo "WARNING: memory seed failed (is RAGFlow up and RAGFLOW_API_KEY set?)"
 
 echo "== smoke test"
 docker compose exec -T cases python - < deploy/smoke.py
