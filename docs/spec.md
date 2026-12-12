@@ -1,6 +1,6 @@
 # DriveTrace — Failure Monitoring & Log Investigation for Drive-Data Ingestion
 
-v3.1 · 10.12.2026 · Course project. All data, logs and runbooks are synthetic; the system does not document or reproduce any company's internal system.
+v3.2 · 13.12.2026 · Course project. All data, logs and runbooks are synthetic; the system does not document or reproduce any company's internal system.
 
 ## 1. Business and problem
 A company collects drive data from test vehicles. A disk holds 1–3 sessions (drives). A station uploads it to the cloud (UPLOAD; reading the disk is part of the upload) and the cloud processes it (PIPELINE) before data teams can use it.
@@ -16,7 +16,7 @@ DriveTrace collects stage events and logs, raises alerts, accepts tickets, and g
 | 3 simulated stations; UPLOAD → PIPELINE → READY; 1–3 sessions per disk | Real hardware, disks, video or sensor data |
 | Synthetic noisy logs with one buried root cause | Real logs or internal formats |
 | Alerts (reported failures + stall detection) and tickets in one case queue | Automatic team assignment, fixes or re-runs |
-| Case handling: investigate, assign or resolve, notes, history | Jira/Slack, email/SMS |
+| Case handling: investigate, assign or resolve, notes, history | Jira/Slack, email/SMS (the operator sends the reply draft) |
 | AI investigation with line citations verified by the server | Free-form chatbot |
 
 A **simulator** replaces stations, pipeline and requesting teams. Reviewers run it from a UI panel; it uses the same APIs a real source would.
@@ -27,6 +27,7 @@ A **simulator** replaces stations, pipeline and requesting teams. Reviewers run 
 2. The case appears OPEN and unassigned. The operator opens it → INVESTIGATING → "Investigate".
 3. Result: failed stage VEHICLE; evidence = UPLOAD seconds `missing=rear_cam:not_on_disk`, manifest `sensor=rear_cam files=0` and `rear_cam: device not responding`; UPLOAD and PIPELINE ruled out (they only moved what was on the disk); suggested owner; draft reply.
 4. Clicking a citation scrolls the log viewer to that line. The operator edits the reply, then assigns or resolves.
+5. Resolving can save the cause, fix and owner to the incident memory. The next case with the same fault fingerprint shows *seen before* with that case and its fix.
 
 **Second demo (alert):** "upload stalls" → 60 s without progress opens an alert case → the investigation reads the last lines of the incomplete UPLOAD log (repeated timeouts).
 
@@ -74,14 +75,15 @@ flowchart LR
   C -->|HTTP: investigate| A[Analyzer]
   A -->|HTTP: logs, run context| T
   A --> LLM[LLM API]
+  A -->|HTTP: search, remember| R[RAGFlow memory]
   A --> LF[Langfuse]
 ```
 
 | Service | Responsibility | Owns | Main REST |
 |---|---|---|---|
 | **Telemetry** | Ingest events and logs, run state, stall detection, publish alerts | stations, runs, events, log_lines, outbox | `POST /runs` · `POST /runs/{id}/events` · `POST /runs/{id}/logs` · `GET /runs?disk_id=` · `GET /runs/{id}/context` · `GET /runs/{id}/logs?stage=&from=&to=` |
-| **Cases** | Alert + ticket queue, case handling, history, UI | cases, case_actions | `POST /cases` · `GET /cases` · `GET /cases/{id}` · `PATCH /cases/{id}` · `POST /cases/{id}/investigate` · `POST /auth/login` · `/simulator/*` (panel proxy) |
-| **Analyzer** | Log extraction, runbook retrieval, LLM call, validation, tracing | runbooks, analyses | `POST /analyses` · `GET /analyses/{id}` |
+| **Cases** | Alert + ticket queue, case handling, history, UI | cases, case_actions | `POST /cases` · `GET /cases` · `GET /cases/{id}` · `PATCH /cases/{id}` · `GET /cases/{id}/logs` · `POST /cases/{id}/investigate` · `GET /cases/{id}/analyses` · `POST /cases/{id}/remember` · `POST /auth/login` · `POST /auth/logout` · `GET /auth/me` · `/simulator/*` (panel proxy) |
+| **Analyzer** | Log extraction, retrieval from the incident memory, LLM call, validation, tracing | analyses (runbooks and past cases live in RAGFlow) | `POST /analyses` · `GET /analyses?case_id=` · `GET /analyses/{id}` · `POST /knowledge/seed` · `POST /knowledge/incidents` · `GET /knowledge/status` · `POST /knowledge/search` |
 | Simulator (tool) | Generates logs from scenario files; sends events, logs, tickets | scenario files | `POST /scenarios/{name}/start` |
 
 No service reads another's database. Log line: `<ISO ts> <LEVEL> [<component>] <message> key=value ...`. Both logs have one line per second of driving with the same key, so they can be compared second by second:
@@ -101,6 +103,8 @@ Between them: routine lines (`heartbeat`, `throughput`, harmless warnings) and t
 - **FR5:** Investigate, assign, note, resolve (note required); every action recorded with user and time.
 - **FR6:** "Investigate" returns a validated analysis with line citations; it never changes a case or run.
 - **FR7:** Simulator panel runs every scenario and can re-send a duplicate event.
+- **FR8:** After resolving, the operator can save the failed stage, cause, fix and owner to the incident memory (`POST /cases/{id}/remember` → Analyzer `POST /knowledge/incidents`); storing the same case twice adds nothing.
+- **FR9:** UI times are shown in the browser's local time (`DD.MM.YYYY HH:MM:SS`); all services store UTC. UI files are served with `Cache-Control: no-cache`, so a deploy shows without a hard refresh.
 
 **Reliability:**
 - **Transactional Outbox:** event, run update and outbox row in one transaction; marked sent only after SQS accepts [1].
@@ -115,8 +119,8 @@ Between them: routine lines (`heartbeat`, `throughput`, harmless warnings) and t
 ## 6. AI: log investigation
 1. **Extraction (code, no AI):** fact sheet (sessions, files/bytes per sensor from the upload manifest, checksum per stage, time gaps, `completed` yes/no, ranges of missing seconds per sensor in each log, and a **cross-check**: for every range the pipeline lost, was it already missing in the upload — `lost_in` UPLOAD or PIPELINE) + excerpts (WARN/ERROR ±3 lines, the edges of each missing range in both logs, last 20 lines of an incomplete log), max ~200 numbered lines.
 2. **Retrieval (RAG) — incident memory in RAGFlow:** two datasets: the 4 synthetic runbooks split into sections (one small document per section, cited by a stable id), and resolved past cases with the fault fingerprint from extraction. Query = ticket text or alert code + fingerprint; top 3 runbook sections; past cases re-ranked by fingerprint overlap. If RAGFlow is not configured or down, the investigation continues without it, and the prompt still carries the team ownership list and the firmware rule.
-3. **Generation:** JSON with `summary`, `failed_stage` (VEHICLE/UPLOAD/PIPELINE/UNKNOWN), `evidence[]{stage,line,quote}`, `ruled_out[]{stage,reason}`, `hypotheses[]`, `missing_evidence[]`, `next_checks[]`, `suggested_owner{team,reason}`, `reply_draft`, `runbook_refs[]`.
-4. **Validation:** every cited line exists and contains its `quote`; every runbook ref was retrieved. Invalid → one retry → rejected.
+3. **Generation:** JSON with `summary`, `failed_stage` (VEHICLE/UPLOAD/PIPELINE/UNKNOWN), `evidence[]{stage,line,quote}`, `ruled_out[]{stage,reason}`, `hypotheses[]`, `missing_evidence[]`, `next_checks[]`, `suggested_owner{team,reason}`, `reply_draft`, `runbook_refs[]`, `past_cases[]`. The stored analysis also keeps `memory{available, seen_before, past_cases, runbook_refs}` and the fault `fingerprint`; the case page shows *seen before* or *new*.
+4. **Validation:** every cited line exists and contains its `quote`; every runbook ref and past case id was retrieved. Invalid → one retry → `REJECTED` (kept for the record, not shown as fact); valid → `VALIDATED`.
 
 **Model:** Claude Sonnet 5 on Amazon Bedrock, effort `low` (configurable by env). Measured on the two video scenarios: ~12 s, both correct and valid; Opus 5.5 at effort `medium` took ~30 s, over the 20 s limit.
 
@@ -153,7 +157,7 @@ Station 1:N Run 1:N Event/LogLine · Run 1:N Case 1:N CaseAction · Case 1:N Ana
 
 ```mermaid
 flowchart LR
-  U[Browser] -->|HTTPS| C
+  U[Browser] -->|HTTP, demo login| C
   subgraph EC2["EC2 — Docker Compose"]
     C[Cases + UI] -->|HTTP| T[Telemetry]
     C -->|HTTP| A[Analyzer]
@@ -163,16 +167,22 @@ flowchart LR
     T --> DBT[(SQLite / EBS)]
     C --> DBC[(SQLite / EBS)]
     A --> DBA[(SQLite / EBS)]
+    A -->|HTTP| R[RAGFlow + Bedrock embeddings]
   end
   T -->|publish| Q[SQS]
   Q -->|poll| C
   Q -->|5 failures| DLQ[SQS DLQ]
-  A --> LLM[LLM API]
+  A --> LLM[Claude on Amazon Bedrock]
   A --> LF[Langfuse Cloud]
   GH[GitHub Actions] -->|SSH deploy| EC2
 ```
 
-**CI/CD:** PR → lint, unit and integration tests. Merge to `main` → build images → SSH to EC2 → `docker compose up -d` → smoke test.
+**CI** (GitHub Actions, every PR and push to `main`), three jobs:
+- `lint`: `ruff check` and `ruff format --check` (ruff pinned).
+- `test`: `pytest` in 7 folders in parallel (`shared`, the 3 services, `simulator`, `deploy`, `eval`); SQS, Bedrock, RAGFlow and Langfuse are always fakes.
+- `docker`: build every image and start them as on EC2 (`--wait` on healthchecks); Cases reaches the others by name; only Cases has a published port; Telemetry refuses station writes without the right token (401); one ticket scenario end to end through the Cases simulator panel; the deploy smoke test.
+
+**CD** (after a green CI run of a push to `main`, or the manual button; one deploy at a time): SSH to EC2 (secrets `EC2_HOST`, `EC2_USER`, `EC2_SSH_KEY`) → check out the exact tested commit → `docker compose up -d --build --wait` → load runbooks and past cases into RAGFlow (already loaded ones are skipped) → smoke test → prune old images. RAGFlow runs on the same EC2 (t3.xlarge, 16 GB).
 
 ## 10. Test plan
 
@@ -182,13 +192,15 @@ flowchart LR
 | Integration (CI) | HTTP between services; Outbox replay; consumer transaction; timeouts and 503 | pytest, temp SQLite; SQS/LLM/Langfuse mocked |
 | AI (CI) | Output schema; citation validation rejects invented lines; `AI_UNAVAILABLE` fallback | pytest + fake model |
 | AI eval (manual) | All 20 fault scenarios, including a log with an injected instruction (`prompt_injection`), real model through the deployed system: valid answer, correct `failed_stage` and owner team, at least one cited line; ruled-out stages reported. Results in `docs/eval-results.md` | `eval/run_eval.py` |
-| Smoke | After each deploy: 3 health checks + one healthy run | GitHub Actions |
+| Smoke | After each deploy: 4 health checks, login, one healthy run (`deploy/smoke.py`, also run in CI) | GitHub Actions |
+
+Status 13.12.2026: 703 automated tests pass (shared 25, Telemetry 104, Cases 158, Analyzer 171, simulator 224, deploy 9, eval 12).
 
 ## 11. Priorities
 **Must:** everything above. Build order: skeleton + CI → simulator → Telemetry → Cases + UI → Analyzer → AWS + CD → eval.
-**If time allows:** logs to S3 via presigned upload; OpenAPI contracts in `contracts/openapi/`; embeddings for retrieval; SNS notification on assignment.
+**If time allows:** notify the owner team on assignment (SNS); measure time-to-cause by hand vs. with DriveTrace; HTTPS and real user accounts; logs to S3 via presigned upload; OpenAPI contracts in `contracts/openapi/`. (Embeddings for retrieval are done, through RAGFlow.)
 
-Implementation: 12.12.2026 · Review: 15.12.2026.
+Implementation: 12.12.2026 · First review: 13.12.2026 · Final review: 16.12.2026.
 
 ### Sources
 [1] Transactional outbox — https://docs.aws.amazon.com/prescriptive-guidance/latest/cloud-design-patterns/transactional-outbox.html
