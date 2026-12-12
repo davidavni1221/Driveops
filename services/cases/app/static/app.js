@@ -101,6 +101,9 @@ async function route() {
     const me = await api("GET", "/auth/me");
     document.getElementById("who").textContent = me.user;
     nav.hidden = false;
+    // Mark the current page in the header (a case page belongs to the queue).
+    const page = parts[0] === "simulator" ? "simulator" : "queue";
+    for (const a of nav.querySelectorAll("a")) a.classList.toggle("active", a.getAttribute("href") === `#/${page}`);
   } catch (error) {
     if (error.message !== "please log in") showError(error.message);
     return;
@@ -254,9 +257,9 @@ async function renderQueue(params) {
     el("h1", {}, "Case queue"),
     el("div", { class: "row" }, filters, el("span", { class: "muted" }, "refreshes every 5 s · click a column to sort")),
     openTitle,
-    el("table", {}, header(), openBody),
+    el("table", { class: "queue" }, header(), openBody),
     resolvedTitle,
-    el("table", {}, header(), resolvedBody),
+    el("table", { class: "queue" }, header(), resolvedBody),
   );
 
   const fill = (body, cases, emptyText) => {
@@ -791,7 +794,7 @@ async function renderLogs(id, stage, params) {
 async function renderSimulator() {
   const scenario = el("select");
   const station = el("select", {}, ["S1", "S2", "S3"].map((s) => el("option", {}, s)));
-  const seed = el("input", { type: "number", min: 0, placeholder: "seed (random)", style: "width:130px" });
+  const seed = el("input", { type: "number", min: 0, placeholder: "seed (random)", style: "width:160px" });
   const body = el("tbody");
   const notice = el("p", { class: "muted" });
 
