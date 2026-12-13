@@ -69,6 +69,43 @@ function when(ts) {
     `${two(d.getHours())}:${two(d.getMinutes())}:${two(d.getSeconds())}`;
 }
 
+// "5m ago", with the exact time on hover. Easier to scan in a queue than full dates.
+function ago(ts) {
+  const d = ts ? new Date(ts) : null;
+  if (!d || isNaN(d)) return el("span", {}, ts || "—");
+  const s = Math.max(0, Math.round((Date.now() - d) / 1000));
+  const text =
+    s < 60 ? "just now" : s < 3600 ? `${Math.floor(s / 60)}m ago` : s < 86400 ? `${Math.floor(s / 3600)}h ago` : `${Math.floor(s / 86400)}d ago`;
+  return el("time", { datetime: ts, title: when(ts) }, text);
+}
+
+// The top of every page: a small breadcrumb, the title, and chips under it.
+function pageHead({ crumbs = [], title, meta = [], actions = [] }) {
+  return el(
+    "div",
+    { class: "page-head" },
+    el(
+      "div",
+      {},
+      crumbs.length
+        ? el("nav", { class: "crumbs" }, crumbs.map(([text, href]) => (href ? el("a", { href }, text) : el("span", {}, text))))
+        : null,
+      el("h1", {}, title),
+      meta.length ? el("div", { class: "meta" }, meta) : null,
+    ),
+    actions.length ? el("div", { class: "row" }, actions) : null,
+  );
+}
+
+function typeChip(type) {
+  return el("span", { class: `chip t-${type}` }, type);
+}
+
+// A card: a white panel with a title row (title + optional things on the right).
+function card(title, extra, ...children) {
+  return el("section", { class: "card" }, title ? el("div", { class: "card-head" }, el("h2", {}, title), extra) : null, ...children);
+}
+
 function showError(message) {
   const box = document.getElementById("error");
   box.textContent = message || "";
@@ -169,22 +206,26 @@ function renderLogin() {
         });
       },
     },
-    el("h1", {}, "Log in"),
-    user,
-    password,
+    el("div", { class: "login-mark" }, el("span", { class: "dot" })),
+    el("h1", {}, "DriveTrace"),
+    el("p", { class: "muted" }, "Investigate drive-data ingestion failures."),
+    el("label", { class: "field" }, "User name", user),
+    el("label", { class: "field" }, "Password", password),
     el("button", { class: "primary", type: "submit" }, "Log in"),
   );
-  view.replaceChildren(el("section", {}, form));
+  view.replaceChildren(el("section", { class: "card login-card" }, form));
   user.focus();
 }
 
 // --- queue ---------------------------------------------------------------------
 
+const FILTER_LABELS = { type: "Any type", station_id: "Any station", owner_team: "Any owner" };
+
 function select(name, options, value) {
   return el(
     "select",
-    { name },
-    el("option", { value: "" }, `all ${name}`),
+    { name, class: value ? "set" : null },
+    el("option", { value: "" }, FILTER_LABELS[name] || `all ${name}`),
     options.map((o) => el("option", { value: o, selected: o === value }, o)),
   );
 }
@@ -236,8 +277,8 @@ async function renderQueue(params) {
   };
   const statusSelect = el(
     "select",
-    { name: "status" },
-    el("option", { value: "" }, "all open statuses"),
+    { name: "status", class: status ? "set" : null },
+    el("option", { value: "" }, "Any open status"),
     OPEN_STATUSES.map((s) => el("option", { value: s, selected: s === status }, s)),
   );
   const filters = [
@@ -279,17 +320,47 @@ async function renderQueue(params) {
       ),
     );
 
+  // One tile per status with its count. Clicking an open status filters the table by it.
+  const STAT_HINTS = { OPEN: "waiting for someone", INVESTIGATING: "being looked at", ASSIGNED: "handed to a team", RESOLVED: "closed" };
+  const tiles = el("div", { class: "stats" });
+  const drawTiles = (counts) =>
+    tiles.replaceChildren(
+      ...[...OPEN_STATUSES, "RESOLVED"].map((s) => {
+        const clickable = s !== "RESOLVED";
+        return el(
+          clickable ? "button" : "div",
+          {
+            class: `stat st-${s}${s === status ? " on" : ""}`,
+            type: clickable ? "button" : null,
+            title: clickable ? (s === status ? "show all open statuses" : `show only ${s}`) : null,
+            onclick: clickable
+              ? () => {
+                  statusSelect.value = s === status ? "" : s;
+                  go(sort);
+                }
+              : null,
+          },
+          el("span", { class: "stat-label" }, el("i", { class: `dot-s s-${s}` }), s),
+          el("strong", {}, counts[s] ?? 0),
+          el("span", { class: "stat-hint" }, STAT_HINTS[s]),
+        );
+      }),
+    );
+
   const openTitle = el("h2", {}, "Open cases");
   const resolvedTitle = el("h2", {}, "Resolved");
   const openBody = el("tbody");
   const resolvedBody = el("tbody");
+  const cleared = filters.some((f) => f.value)
+    ? el("button", { class: "ghost", onclick: () => (location.hash = "#/queue") }, "Clear filters")
+    : null;
   view.replaceChildren(
-    el("h1", {}, "Case queue"),
-    el("div", { class: "row" }, filters, el("span", { class: "muted" }, "refreshes every 5 s · click a column to sort")),
-    openTitle,
-    el("table", { class: "queue" }, header(), openBody),
-    resolvedTitle,
-    el("table", { class: "queue" }, header(), resolvedBody),
+    pageHead({ title: "Case queue", meta: [el("span", { class: "muted" }, "Alerts and tickets about drive-data ingestion · refreshes every 5 s")] }),
+    tiles,
+    el("div", { class: "toolbar" }, el("span", { class: "toolbar-label" }, "Filter"), filters, cleared),
+    card(null, null, el("div", { class: "card-head" }, openTitle, el("span", { class: "muted small" }, "click a column to sort · click a row to open")),
+      el("table", { class: "queue" }, header(), openBody)),
+    card(null, null, el("div", { class: "card-head" }, resolvedTitle), el("table", { class: "queue" }, header(), resolvedBody)),
   );
 
   const fill = (body, cases, emptyText) => {
@@ -297,40 +368,45 @@ async function renderQueue(params) {
       ...sortCases(cases, sort).map((c) =>
         el(
           "tr",
-          { class: "link", onclick: () => (location.hash = `#/case/${c.case_id}`) },
-          el("td", {}, c.case_id),
-          el("td", {}, c.type),
+          { class: `link row-${c.status}`, onclick: () => (location.hash = `#/case/${c.case_id}`) },
+          el("td", { class: "id" }, `#${c.case_id}`),
+          el("td", {}, typeChip(c.type)),
           el("td", {}, badge(c.status)),
-          el("td", {}, c.disk_id),
+          el("td", { class: "mono" }, c.disk_id),
           el("td", {}, c.station_id || "—"),
           el("td", {}, stageOrTeam(c)),
-          el("td", {}, c.description.slice(0, 80)),
+          el("td", { class: "summary" }, el("div", { class: "clamp", title: c.description }, c.description)),
           el("td", {}, c.owner_team || el("span", { class: "muted" }, "unassigned")),
-          el("td", {}, when(c.opened_at)),
-          el("td", {}, when(c.updated_at)),
+          el("td", { class: "muted" }, ago(c.opened_at)),
+          el("td", { class: "muted" }, ago(c.updated_at)),
         ),
       ),
     );
-    if (!cases.length) body.replaceChildren(el("tr", {}, el("td", { colspan: QUEUE_COLUMNS.length, class: "muted" }, emptyText)));
+    if (!cases.length) body.replaceChildren(el("tr", {}, el("td", { colspan: QUEUE_COLUMNS.length, class: "empty" }, emptyText)));
   };
 
   const load = () =>
     attempt(async () => {
-      // Type, station and owner apply to both tables; the status filter only to the open one.
+      // Type, station and owner apply to both tables and the tiles; the status filter only
+      // to the open table, so the tiles always show every status count.
       const common = new URLSearchParams();
       for (const name of ["type", "station_id", "owner_team"]) if (params.get(name)) common.set(name, params.get(name));
       const open = new URLSearchParams(common);
-      for (const s of status ? [status] : OPEN_STATUSES) open.append("status", s);
+      for (const s of OPEN_STATUSES) open.append("status", s);
       const resolved = new URLSearchParams(common);
       resolved.set("status", "RESOLVED");
-      const [openCases, resolvedCases] = await Promise.all([
+      const [allOpen, resolvedCases] = await Promise.all([
         api("GET", `/cases?${open}`),
         api("GET", `/cases?${resolved}`),
       ]);
-      openTitle.textContent = `Open cases (${openCases.length})`;
+      const counts = { RESOLVED: resolvedCases.length };
+      for (const c of allOpen) counts[c.status] = (counts[c.status] || 0) + 1;
+      drawTiles(counts);
+      const openCases = status ? allOpen.filter((c) => c.status === status) : allOpen;
+      openTitle.textContent = status ? `${status} cases (${openCases.length})` : `Open cases (${openCases.length})`;
       resolvedTitle.textContent = `Resolved (${resolvedCases.length})`;
-      fill(openBody, openCases, "No open cases.");
-      fill(resolvedBody, resolvedCases, "No resolved cases.");
+      fill(openBody, openCases, status ? `No ${status} cases.` : "No open cases. All clear.");
+      fill(resolvedBody, resolvedCases, "No resolved cases yet.");
     });
   await load();
   timer = setInterval(load, 5000);
@@ -371,50 +447,60 @@ function actionsFor(c) {
   }
   buttons.push(el("button", { onclick: () => noteValue() && patchCase(id, { note: noteValue() }) }, "Add note"));
 
-  const investigate = el(
+  return card(
+    "Actions",
+    null,
+    statusFlow(c.status),
+    el("label", { class: "field" }, "Note", note),
+    el("div", { class: "row" }, buttons),
+    c.status === "INVESTIGATING" || c.status === "ASSIGNED" ? resolveForm(c, note, team) : null,
+  );
+}
+
+// Where the case is in its life: OPEN → INVESTIGATING → ASSIGNED → RESOLVED.
+function statusFlow(status) {
+  const steps = ["OPEN", "INVESTIGATING", "ASSIGNED", "RESOLVED"];
+  const at = steps.indexOf(status);
+  return el(
+    "ol",
+    { class: "flow" },
+    steps.map((s, i) => el("li", { class: i < at ? "done" : i === at ? "now" : "" }, el("i"), el("span", {}, s))),
+  );
+}
+
+// Asking the AI never changes the case, so the button sits on the AI card itself.
+function investigateButton(c, label = "Investigate with AI") {
+  const id = c.case_id;
+  const button = el(
     "button",
     {
       class: "primary",
       disabled: !c.run_id,
-      title: c.run_id ? "The AI compares the upload and pipeline logs and cites the lines" : "No run linked yet",
+      title: c.run_id ? "The AI compares the upload and pipeline logs and cites the lines. Never changes the case." : "No run linked yet",
       onclick: () =>
         attempt(async () => {
-          investigate.disabled = true;
-          investigate.textContent = "Investigating… (up to 50 s)";
+          button.disabled = true;
+          button.textContent = "Investigating… (up to 50 s)";
           try {
             await api("POST", `/cases/${id}/investigate`);
           } finally {
-            investigate.disabled = false;
-            investigate.textContent = "Investigate with AI";
+            button.disabled = false;
+            button.textContent = label;
           }
           await renderCase(id);
         }),
     },
-    "Investigate with AI",
+    label,
   );
-
-  return el(
-    "section",
-    {},
-    el("h2", {}, "Actions"),
-    note,
-    el("div", { class: "row" }, buttons),
-    el(
-      "div",
-      { class: "row" },
-      investigate,
-      el("span", { class: "muted" }, "Never changes the case; the answer appears below."),
-    ),
-    c.status === "INVESTIGATING" || c.status === "ASSIGNED" ? resolveForm(c, note, team) : null,
-  );
+  return button;
 }
 
 // Resolve, and teach the incident memory what the cause and the fix were.
 function resolveForm(c, note, team) {
   const id = c.case_id;
   const stage = el("select", {}, ["VEHICLE", "UPLOAD", "PIPELINE", "UNKNOWN"].map((s) => el("option", { value: s }, s)));
-  const cause = el("input", { placeholder: "root cause, one sentence", style: "flex:1;min-width:260px" });
-  const fix = el("input", { placeholder: "what fixed it", style: "flex:1;min-width:260px" });
+  const cause = el("input", { placeholder: "one sentence" });
+  const fix = el("input", { placeholder: "what fixed it" });
   const save = el("input", { type: "checkbox", checked: true });
   stageInput = stage;
   causeInput = cause;
@@ -443,17 +529,14 @@ function resolveForm(c, note, team) {
 
   return el(
     "div",
-    {},
-    el("h2", {}, "Resolve"),
-    el("div", { class: "row" }, el("label", {}, "Failed stage "), stage, cause),
-    el("div", { class: "row" }, el("label", {}, "Fix "), fix),
-    el(
-      "div",
-      { class: "row" },
-      el("label", {}, save, " save to the incident memory (the next case like this will find it)"),
-      c.owner_team ? null : el("span", { class: "muted" }, "owner team: the one selected above"),
-      el("button", { onclick: resolve }, "Resolve"),
-    ),
+    { class: "subpanel" },
+    el("h3", {}, "Resolve"),
+    el("label", { class: "field" }, "Failed stage", stage),
+    el("label", { class: "field" }, "Root cause", cause),
+    el("label", { class: "field" }, "Fix", fix),
+    el("label", { class: "check" }, save, " Save to the incident memory, so the next case like this finds it"),
+    c.owner_team ? null : el("p", { class: "muted small" }, "Owner team: the one selected above."),
+    el("button", { class: "primary wide", onclick: resolve }, "Resolve case"),
   );
 }
 
@@ -461,18 +544,21 @@ function resolveForm(c, note, team) {
 function rememberLater(c) {
   if (c.status !== "RESOLVED" || c.actions.some((a) => a.type === "REMEMBERED" || a.type === "ALREADY_REMEMBERED")) return null;
   const stage = el("select", {}, ["VEHICLE", "UPLOAD", "PIPELINE", "UNKNOWN"].map((s) => el("option", { value: s }, s)));
-  const cause = el("input", { placeholder: "root cause", style: "flex:1;min-width:260px" });
-  const fix = el("input", { placeholder: "what fixed it", style: "flex:1;min-width:260px" });
+  const cause = el("input", { placeholder: "one sentence" });
+  const fix = el("input", { placeholder: "what fixed it" });
   const team = el("select", {}, TEAMS.map((t) => el("option", { value: t, selected: t === c.owner_team }, t)));
-  return el(
-    "section",
-    {},
-    el("h2", {}, "Incident memory"),
+  return card(
+    "Incident memory",
+    null,
     el("p", { class: "muted" }, "This resolved case is not in the memory yet."),
-    el("div", { class: "row" }, stage, team, cause, fix),
+    el("label", { class: "field" }, "Failed stage", stage),
+    el("label", { class: "field" }, "Owner team", team),
+    el("label", { class: "field" }, "Root cause", cause),
+    el("label", { class: "field" }, "Fix", fix),
     el(
       "button",
       {
+        class: "primary wide",
         onclick: () =>
           attempt(async () => {
             await api("POST", `/cases/${c.case_id}/remember`, {
@@ -509,88 +595,156 @@ function memoryBadge(a) {
 function analysisSection(c, a) {
   const id = c.case_id;
   const o = a.output;
-  const head = el("h2", {}, "AI investigation ", badge(a.status), " ", memoryBadge(a));
+  const extra = el("div", { class: "row" }, badge(a.status), memoryBadge(a), investigateButton(c, "Investigate again"));
   const meta = el(
     "p",
-    { class: "muted" },
+    { class: "foot" },
     `${when(a.created_at)} · ${a.model} · prompt ${a.prompt_version} · attempts ${a.attempts}` +
       (a.usage.cost_usd != null ? ` · $${a.usage.cost_usd}` : "") +
       (a.usage.seconds != null ? ` · ${a.usage.seconds} s` : "") +
       (a.trace_id ? ` · trace ${a.trace_id}` : ""),
   );
   if (a.status === "REJECTED") {
-    return el(
-      "section",
-      {},
-      head,
+    return card(
+      "AI investigation",
+      extra,
       el("div", { class: "warning" }, "The AI answer failed verification twice, so it is not shown as fact. Investigate by hand or try again."),
       list("Problems found", a.problems),
       meta,
     );
   }
-  const draft = el("textarea", { readonly: true }, o.reply_draft);
-  return el(
-    "section",
-    {},
-    head,
-    el("p", {}, o.summary),
-    details([
-      ["Failed stage", badge(o.failed_stage)],
-      ["Suggested owner", `${o.suggested_owner.team} — ${o.suggested_owner.reason}`],
-    ]),
-    el(
-      "div",
-      { class: "row" },
-      el(
-        "button",
-        {
-          disabled: !TEAMS.includes(o.suggested_owner.team),
-          onclick: () => teamSelect && (teamSelect.value = o.suggested_owner.team),
-        },
-        "Use this team",
-      ),
-      el(
-        "button",
-        {
-          onclick: () => {
-            if (stageInput) stageInput.value = o.failed_stage;
-            if (causeInput && !causeInput.value) causeInput.value = o.summary;
-          },
-        },
-        "Fill the resolve form",
-      ),
-    ),
-    list("Evidence (checked against the logs)", o.evidence, (e) =>
-      el("a", { href: `#/case/${id}/logs/${e.stage}?line=${e.line}` }, `${e.stage} line ${e.line}: `, el("code", {}, e.quote)),
-    ),
-    list("Ruled out", o.ruled_out, (r) => `${r.stage}: ${r.reason}`),
+  const draft = el("textarea", { readonly: true, rows: 4 }, o.reply_draft);
+  const more = [
     list("Other hypotheses", o.hypotheses),
     list("Missing evidence", o.missing_evidence),
-    list("Next checks", o.next_checks),
     list("Runbook sections", o.runbook_refs),
-    list("Similar past cases", o.past_cases),
-    el("h3", {}, "Reply draft"),
+    list("Similar past cases", o.past_cases, (p) => el("a", { href: `#/case/${p}` }, `case #${p}`)),
+  ].filter(Boolean);
+  return card(
+    "AI investigation",
+    extra,
+    el("p", { class: "lead" }, o.summary),
+    // The verdict: what failed and who should own it, with one-click shortcuts.
+    el(
+      "div",
+      { class: "verdict" },
+      el("div", {}, el("span", { class: "label" }, "Failed stage"), el("strong", { class: `stage-${o.failed_stage}` }, o.failed_stage)),
+      el(
+        "div",
+        { class: "grow" },
+        el("span", { class: "label" }, "Suggested owner"),
+        el("strong", {}, o.suggested_owner.team),
+        el("span", { class: "why" }, o.suggested_owner.reason),
+      ),
+      el(
+        "div",
+        { class: "verdict-actions" },
+        el(
+          "button",
+          {
+            class: "inverted",
+            disabled: !TEAMS.includes(o.suggested_owner.team),
+            onclick: () => teamSelect && (teamSelect.value = o.suggested_owner.team),
+          },
+          "Use this team",
+        ),
+        el(
+          "button",
+          {
+            class: "ghost-dark",
+            onclick: () => {
+              if (stageInput) stageInput.value = o.failed_stage;
+              if (causeInput && !causeInput.value) causeInput.value = o.summary;
+            },
+          },
+          "Fill the resolve form",
+        ),
+      ),
+    ),
+    el("h3", {}, `Evidence · ${o.evidence.length} lines, checked against the logs`),
+    el(
+      "div",
+      { class: "evidence" },
+      o.evidence.map((e) =>
+        el(
+          "a",
+          { href: `#/case/${id}/logs/${e.stage}?line=${e.line}`, title: "open this line in the log" },
+          el("span", { class: `chip t-${e.stage}` }, e.stage),
+          el("span", { class: "ln" }, `line ${e.line}`),
+          el("code", {}, e.quote),
+          el("span", { class: "go" }, "→"),
+        ),
+      ),
+    ),
+    o.ruled_out.length
+      ? [
+          el("h3", {}, "Ruled out · healthy"),
+          el("ul", { class: "ok-list" }, o.ruled_out.map((r) => el("li", {}, el("strong", {}, r.stage), ` ${r.reason}`))),
+        ]
+      : null,
+    list("Next checks", o.next_checks),
+    more.length ? el("details", { class: "more" }, el("summary", {}, "More: hypotheses, missing evidence, references"), more) : null,
+    el("div", { class: "card-head sub" }, el("h3", {}, "Reply draft"), copyButton("Copy reply", o.reply_draft)),
     draft,
-    copyButton("Copy reply", o.reply_draft),
     meta,
   );
 }
 
 async function loadAnalysis(c, box) {
+  const empty = (...content) => box.replaceChildren(card("AI investigation", null, el("div", { class: "empty-state" }, ...content)));
   try {
     const analyses = await api("GET", `/cases/${c.case_id}/analyses`);
     if (!analyses.length) {
-      box.replaceChildren(el("section", {}, el("h2", {}, "AI investigation"), el("p", { class: "muted" }, "Not investigated yet.")));
+      empty(
+        el("p", {}, "Not investigated yet."),
+        el("p", { class: "muted" }, "The AI compares the upload and pipeline logs of this disk, cites the exact lines and suggests an owner team. It never changes the case."),
+        investigateButton(c),
+      );
       return;
     }
     box.replaceChildren(analysisSection(c, analyses[0]));
   } catch (error) {
-    box.replaceChildren(el("section", {}, el("h2", {}, "AI investigation"), el("div", { class: "warning" }, `Analyses unavailable: ${error.message}`)));
+    box.replaceChildren(card("AI investigation", null, el("div", { class: "warning" }, `Analyses unavailable: ${error.message}`)));
   }
 }
 
+function bar(done, total) {
+  const pct = total ? Math.min(100, (100 * done) / total) : 0;
+  return el("div", { class: "bar", title: `${pct.toFixed(1)}%` }, el("span", { style: `width:${pct}%` }));
+}
+
+function gb(bytes) {
+  return bytes == null ? "?" : `${(bytes / 1e9).toFixed(2)} GB`;
+}
+
+// One box per stage (UPLOAD → PIPELINE), from the last event of each: did it finish?
+function stageSteps(c, events, logs) {
+  return el(
+    "div",
+    { class: "steps" },
+    STAGES.flatMap((s, i) => {
+      const last = events.filter((e) => e.stage === s).at(-1);
+      const state = last ? last.status : "NOT_STARTED";
+      const box = el(
+        "a",
+        { class: `step st-${state}`, href: `#/case/${c.case_id}/logs/${s}`, title: `open the ${s} log` },
+        el("div", { class: "step-head" }, el("strong", {}, s), badge(state)),
+        last ? bar(last.bytes_done, last.bytes_total) : bar(0, 0),
+        el(
+          "div",
+          { class: "step-foot" },
+          last ? `${gb(last.bytes_done)} / ${gb(last.bytes_total)}` : "no events yet",
+          el("span", {}, `${logs[s]?.total_lines ?? 0} log lines →`),
+        ),
+        last?.error_code ? el("div", { class: "step-error" }, last.error_code, last.message ? ` · ${last.message}` : "") : null,
+      );
+      return i ? [el("span", { class: "arrow" }, "→"), box] : [box];
+    }),
+  );
+}
+
 function runSection(c) {
-  const box = el("section", {}, el("h2", {}, "Run"));
+  const box = card("Run", null);
   if (c.run_data === "no_run") {
     box.append(el("p", { class: "muted" }, "No run found for this disk yet. It is linked automatically when one arrives."));
     return box;
@@ -604,49 +758,71 @@ function runSection(c) {
     return box;
   }
   const { run, events, logs } = c.run_context;
-  const pct = run.bytes_total ? `${((100 * run.bytes_done) / run.bytes_total).toFixed(1)}%` : "—";
+  box.querySelector(".card-head").append(el("div", { class: "row" }, el("code", {}, run.run_id), badge(run.status)));
   box.append(
-    details([
-      ["Run", run.run_id],
-      ["Status", badge(run.status)],
-      ["Stage", run.stage],
-      ["Progress", `${pct} (${run.bytes_done} / ${run.bytes_total ?? "?"} bytes)`],
-      ["Last progress", when(run.last_progress_at)],
-      ["Last report", when(run.last_report_at)],
-    ]),
-    el("h2", {}, "Logs"),
+    stageSteps(c, events, logs),
     el(
       "div",
-      { class: "row" },
-      STAGES.map((s) =>
-        el("a", { href: `#/case/${c.case_id}/logs/${s}` }, `${s} (${logs[s]?.total_lines ?? 0} lines)`),
-      ),
+      { class: "facts" },
+      [
+        ["Current stage", run.stage],
+        ["Last progress", ago(run.last_progress_at)],
+        ["Last report", ago(run.last_report_at)],
+        ["Events", events.length],
+      ].map(([k, v]) => el("div", {}, el("span", {}, k), el("strong", {}, v))),
     ),
-    el("h2", {}, "Events"),
     el(
-      "table",
-      {},
-      el("thead", {}, el("tr", {}, ["seq", "Stage", "Status", "Bytes", "Error", "Message", "Station time"].map((h) => el("th", {}, h)))),
+      "details",
+      { class: "more" },
+      el("summary", {}, `All events (${events.length})`),
       el(
-        "tbody",
-        {},
-        events.map((e) =>
-          el(
-            "tr",
-            {},
-            el("td", {}, e.seq),
-            el("td", {}, e.stage),
-            el("td", {}, e.status),
-            el("td", {}, `${e.bytes_done} / ${e.bytes_total}`),
-            el("td", {}, e.error_code || ""),
-            el("td", {}, e.message),
-            el("td", {}, when(e.ts)),
+        "table",
+        { class: "compact" },
+        el("thead", {}, el("tr", {}, ["seq", "Stage", "Status", "Progress", "Error", "Message", "Station time"].map((h) => el("th", {}, h)))),
+        el(
+          "tbody",
+          {},
+          events.map((e) =>
+            el(
+              "tr",
+              {},
+              el("td", { class: "id" }, e.seq),
+              el("td", {}, e.stage),
+              el("td", {}, badge(e.status)),
+              el("td", {}, e.bytes_total ? `${((100 * e.bytes_done) / e.bytes_total).toFixed(0)}%` : "—"),
+              el("td", {}, e.error_code || ""),
+              el("td", {}, e.message),
+              el("td", { class: "muted" }, when(e.ts)),
+            ),
           ),
         ),
       ),
     ),
   );
   return box;
+}
+
+function historySection(c) {
+  return card(
+    "History",
+    null,
+    el(
+      "ol",
+      { class: "timeline" },
+      c.actions.map((a) =>
+        el(
+          "li",
+          {},
+          el("div", { class: "tl-head" }, el("strong", {}, a.type.replaceAll("_", " ").toLowerCase()), el("span", { class: "muted" }, ` by ${a.user} · `, ago(a.at))),
+          a.from_status || a.to_status
+            ? el("div", {}, a.from_status ? badge(a.from_status) : null, a.from_status && a.to_status ? " → " : null, a.to_status ? badge(a.to_status) : null)
+            : null,
+          a.owner_team ? el("div", {}, "owner: ", a.owner_team) : null,
+          a.note ? el("div", { class: "note" }, a.note) : null,
+        ),
+      ),
+    ),
+  );
 }
 
 async function renderCase(id) {
@@ -657,41 +833,45 @@ async function renderCase(id) {
     view.replaceChildren(el("p", {}, el("a", { href: "#/queue" }, "← queue")));
     return showError(error.message);
   }
-  const analysisBox = el("div", {}, el("section", {}, el("h2", {}, "AI investigation"), el("p", { class: "muted" }, "loading…")));
+  const analysisBox = el("div", {}, card("AI investigation", null, el("p", { class: "muted" }, "loading…")));
   const alertDetails = Object.entries(c.details || {}).map(([k, v]) => [k, typeof v === "object" ? JSON.stringify(v) : String(v)]);
   view.replaceChildren(
-    el("p", {}, el("a", { href: "#/queue" }, "← queue")),
-    el("h1", {}, `Case ${c.case_id} · ${c.type} `, badge(c.status)),
+    pageHead({
+      crumbs: [["Queue", "#/queue"], [`Case #${c.case_id}`]],
+      title: c.description,
+      meta: [
+        typeChip(c.type),
+        badge(c.status),
+        el("span", {}, "disk ", el("strong", {}, c.disk_id)),
+        c.station_id ? el("span", {}, "station ", el("strong", {}, c.station_id)) : null,
+        el("span", {}, "owner ", el("strong", {}, c.owner_team || "unassigned")),
+        el("span", {}, "opened ", ago(c.opened_at)),
+      ].filter(Boolean),
+    }),
     el(
-      "section",
-      {},
-      details([
-        ["Description", c.description],
-        ["Disk", c.disk_id],
-        ["Station", c.station_id],
-        ["Stage / code", c.type === "ALERT" ? `${c.stage} ${c.error_code}` : null],
-        ["Requester", c.requester_team],
-        ["Owner team", c.owner_team || "unassigned"],
-        ["Opened", when(c.opened_at)],
-        ...alertDetails,
-      ]),
-    ),
-    actionsFor(c),
-    rememberLater(c) ?? "", // replaceChildren would print a null as the text "null"
-    analysisBox,
-    runSection(c),
-    el("section", {}, el("h2", {}, "History"), el("table", {}, el("tbody", {}, c.actions.map((a) =>
+      "div",
+      { class: "case-grid" },
+      el("div", { class: "main-col" }, analysisBox, runSection(c), historySection(c)),
       el(
-        "tr",
-        {},
-        el("td", {}, when(a.at)),
-        el("td", {}, a.user),
-        el("td", {}, a.type),
-        el("td", {}, [a.from_status, a.to_status].filter(Boolean).join(" → ")),
-        el("td", {}, a.owner_team || ""),
-        el("td", {}, a.note),
+        "aside",
+        { class: "side-col" },
+        actionsFor(c),
+        rememberLater(c),
+        card(
+          "Details",
+          null,
+          details([
+            ["Disk", c.disk_id],
+            ["Station", c.station_id],
+            ["Stage / code", c.type === "ALERT" ? `${c.stage} ${c.error_code}` : null],
+            ["Requester", c.requester_team],
+            ["Owner team", c.owner_team || "unassigned"],
+            ["Opened", when(c.opened_at)],
+            ...alertDetails,
+          ]),
+        ),
       ),
-    )))),
+    ),
   );
   await loadAnalysis(c, analysisBox);
 }
@@ -740,21 +920,24 @@ async function renderLogs(id, stage, params) {
 
   const lineInput = el("input", { type: "number", min: 1, placeholder: "line", style: "width:90px" });
   const header = [
-    el("p", {}, el("a", { href: `#/case/${id}` }, `← case ${id}`)),
-    el("h1", {}, `Logs · ${stage}`),
+    pageHead({
+      crumbs: [["Queue", "#/queue"], [`Case #${id}`, `#/case/${id}`], ["Logs"]],
+      title: `${stage} log`,
+      meta: [el("span", { class: "muted" }, "Hover a line and click ⇄ to see the same second of driving in the other log.")],
+    }),
     el(
       "div",
-      { class: "row tabs" },
-      // Switching stage keeps the search: "front_cam" in UPLOAD, then in PIPELINE.
-      STAGES.map((s) => el("button", { class: s === stage ? "active" : "", onclick: () => (location.hash = link(s, filters)) }, s)),
-    ),
-    el(
-      "div",
-      { class: "row" },
+      { class: "toolbar sticky" },
+      el(
+        "div",
+        { class: "segmented" },
+        // Switching stage keeps the search: "front_cam" in UPLOAD, then in PIPELINE.
+        STAGES.map((s) => el("button", { class: s === stage ? "active" : "", onclick: () => (location.hash = link(s, filters)) }, s)),
+      ),
       searchInput,
       el("button", { onclick: search }, "Search"),
-      el("label", {}, errorsOnly, " WARN/ERROR only"),
-      searching ? el("button", { onclick: () => go({}) }, "Clear") : null,
+      el("label", { class: "check" }, errorsOnly, " WARN/ERROR only"),
+      searching ? el("button", { class: "ghost", onclick: () => go({}) }, "Clear") : null,
     ),
   ];
 
@@ -793,7 +976,7 @@ async function renderLogs(id, stage, params) {
     const shown = page.lines.length;
     nav = el(
       "div",
-      { class: "row" },
+      { class: "row pager" },
       el("button", { disabled: before === 0, onclick: () => go(filters) }, "← first matches"),
       el(
         "span",
@@ -807,7 +990,7 @@ async function renderLogs(id, stage, params) {
   } else {
     nav = el(
       "div",
-      { class: "row" },
+      { class: "row pager" },
       el("button", { disabled: from <= 1, onclick: () => go({ from: Math.max(1, from - PAGE) }) }, "← previous"),
       el("span", {}, total ? `lines ${from}–${Math.min(from + PAGE - 1, total)} of ${total}` : "no lines for this stage"),
       el("button", { disabled: from + PAGE > total, onclick: () => go({ from: from + PAGE }) }, "next →"),
@@ -822,11 +1005,16 @@ async function renderLogs(id, stage, params) {
 // --- simulator panel -----------------------------------------------------------
 
 async function renderSimulator() {
-  const scenario = el("select");
+  const groups = el("div", { class: "scenario-groups" });
   const station = el("select", {}, ["S1", "S2", "S3"].map((s) => el("option", {}, s)));
-  const seed = el("input", { type: "number", min: 0, placeholder: "seed (random)", style: "width:160px" });
+  const seed = el("input", { type: "number", min: 0, placeholder: "random", style: "width:120px" });
   const body = el("tbody");
   const notice = el("p", { class: "muted" });
+  const GROUPS = [
+    ["ticket", "Tickets", "A data team complains in plain words; a case opens right away."],
+    ["alert", "Alerts", "A stage fails or stalls; Telemetry raises an alert through SQS."],
+    ["eval", "Evaluation only", "Extra faults used to measure the AI."],
+  ];
 
   const start = (name, extra = {}) =>
     attempt(async () => {
@@ -837,27 +1025,28 @@ async function renderSimulator() {
     });
 
   view.replaceChildren(
-    el("h1", {}, "Simulator"),
+    pageHead({
+      title: "Simulator",
+      meta: [el("span", { class: "muted" }, "Plays a station (and, for tickets, a data team) through the real APIs.")],
+    }),
     el(
-      "section",
-      {},
-      el("p", { class: "muted" }, "Plays a station (and, for tickets, a data team) through the real APIs."),
-      el(
-        "div",
-        { class: "row" },
-        scenario,
-        station,
-        seed,
-        el("button", { class: "primary", onclick: () => start(scenario.value) }, "Start"),
-        el("button", { onclick: () => start("healthy", { count: 10 }) }, "10 healthy runs"),
-      ),
+      "div",
+      { class: "toolbar" },
+      el("label", { class: "inline" }, "Station", station),
+      el("label", { class: "inline" }, "Seed", seed),
+      el("button", { onclick: () => start("healthy", { count: 10 }) }, "10 healthy runs"),
       notice,
     ),
-    el(
-      "table",
-      {},
-      el("thead", {}, el("tr", {}, ["Run", "Scenario", "Disk", "Station", "State", "Events", "Log lines", "Case", ""].map((h) => el("th", {}, h)))),
-      body,
+    groups,
+    card(
+      "Simulations",
+      el("span", { class: "muted small" }, "refreshes every 2 s"),
+      el(
+        "table",
+        { class: "compact" },
+        el("thead", {}, el("tr", {}, ["Run", "Scenario", "Disk", "Station", "State", "Events", "Log lines", "Case", ""].map((h) => el("th", {}, h)))),
+        body,
+      ),
     ),
   );
 
@@ -899,7 +1088,30 @@ async function renderSimulator() {
 
   await attempt(async () => {
     const scenarios = await api("GET", "/simulator/scenarios");
-    scenario.replaceChildren(...scenarios.map((s) => el("option", { value: s.name, title: s.description }, `${s.name} (${s.type})`)));
+    groups.replaceChildren(
+      ...GROUPS.map(([type, title, hint]) => {
+        const items = scenarios.filter((s) => s.type === type);
+        if (!items.length) return "";
+        return el(
+          "div",
+          { class: "scenario-group" },
+          el("div", { class: "card-head" }, el("h2", {}, title, el("span", { class: "count" }, items.length)), el("span", { class: "muted small" }, hint)),
+          el(
+            "div",
+            { class: "scenarios" },
+            items.map((s) =>
+              el(
+                "div",
+                { class: "scenario" },
+                el("div", { class: "scenario-name" }, typeChip(s.type.toUpperCase()), el("strong", {}, s.name)),
+                el("p", {}, s.description),
+                el("button", { onclick: () => start(s.name) }, "Start ▸"),
+              ),
+            ),
+          ),
+        );
+      }),
+    );
     await load();
   });
   timer = setInterval(() => attempt(load), 2000);
