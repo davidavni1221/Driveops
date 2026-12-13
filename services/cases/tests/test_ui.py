@@ -48,6 +48,13 @@ def test_ui_never_uses_inner_html():
     assert "insertAdjacentHTML" not in code
 
 
+def test_style_loads_nothing_from_the_network():
+    """No web fonts or remote images: the demo must look the same offline."""
+    css = (STATIC / "style.css").read_text()
+    assert "@import" not in css
+    assert "url(" not in css
+
+
 def test_ui_calls_only_cases_endpoints():
     """Only Cases is exposed: the UI must not call other services directly."""
     code = (STATIC / "app.js").read_text()

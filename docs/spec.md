@@ -99,12 +99,12 @@ Between them: routine lines (`heartbeat`, `throughput`, harmless warnings) and t
 - **FR1:** Idempotent ingestion of events (`event_id`) and log batches (`run_id + stage + first_line`).
 - **FR2:** Reported failures and detected `UPLOAD_NO_PROGRESS` open one alert case per `run_id + stage + error_code`; recurrence reopens it.
 - **FR3:** Tickets carry requesting team, disk ID and free text; linked to the run by `disk_id`.
-- **FR4:** Case queue filtered by type, station, status, owner (`GET /cases?status=` may repeat, e.g. the three open statuses). The queue shows open cases (OPEN, INVESTIGATING, ASSIGNED) by default and RESOLVED cases in a second table below; every column sorts on click, default newest activity first. Case page with timeline, run, per-stage log viewer (search, WARN/ERROR filter, jump to the same second in the other log), notes.
+- **FR4:** Case queue filtered by type, station, status, owner (`GET /cases?status=` may repeat, e.g. the three open statuses). The queue shows open cases (OPEN, INVESTIGATING, ASSIGNED) by default and RESOLVED cases in a second table below; every column sorts on click, default newest activity first. Above the tables, one tile per status shows its count; clicking an open status filters by it. Case page with timeline, run, per-stage log viewer (search, WARN/ERROR filter, jump to the same second in the other log), notes.
 - **FR5:** Investigate, assign, note, resolve (note required); every action recorded with user and time.
 - **FR6:** "Investigate" returns a validated analysis with line citations; it never changes a case or run.
 - **FR7:** Simulator panel runs every scenario and can re-send a duplicate event.
 - **FR8:** After resolving, the operator can save the failed stage, cause, fix and owner to the incident memory (`POST /cases/{id}/remember` → Analyzer `POST /knowledge/incidents`); storing the same case twice adds nothing.
-- **FR9:** UI times are shown in the browser's local time (`DD.MM.YYYY HH:MM:SS`); all services store UTC. UI files are served with `Cache-Control: no-cache`, so a deploy shows without a hard refresh.
+- **FR9:** UI times are shown in the browser's local time (`DD.MM.YYYY HH:MM:SS`); lists show relative times (`5m ago`) with the exact time on hover. All services store UTC. UI files are served with `Cache-Control: no-cache`, so a deploy shows without a hard refresh.
 
 **Reliability:**
 - **Transactional Outbox:** event, run update and outbox row in one transaction; marked sent only after SQS accepts [1].
