@@ -29,6 +29,36 @@ function badge(value) {
   return el("span", { class: `badge s-${value}` }, value);
 }
 
+// navigator.clipboard exists only on HTTPS or localhost; the demo runs on plain HTTP,
+// so fall back to the old select-and-copy trick there.
+async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    const area = el("textarea", { readonly: true, style: "position:fixed;top:0;left:0;opacity:0" });
+    area.value = text;
+    document.body.append(area);
+    area.select();
+    try {
+      return document.execCommand("copy");
+    } catch {
+      return false;
+    } finally {
+      area.remove();
+    }
+  }
+}
+
+function copyButton(label, text) {
+  const button = el("button", {}, label);
+  button.addEventListener("click", async () => {
+    button.textContent = (await copyText(text)) ? "Copied" : "Copy failed";
+    setTimeout(() => (button.textContent = label), 1500);
+  });
+  return button;
+}
+
 // The services store UTC with a zone ("...Z" / "+00:00"). Show it in the browser's
 // local time, European style: 12.12.2026 10:15:30.
 function when(ts) {
@@ -541,7 +571,7 @@ function analysisSection(c, a) {
     list("Similar past cases", o.past_cases),
     el("h3", {}, "Reply draft"),
     draft,
-    el("button", { onclick: () => navigator.clipboard?.writeText(o.reply_draft) }, "Copy reply"),
+    copyButton("Copy reply", o.reply_draft),
     meta,
   );
 }

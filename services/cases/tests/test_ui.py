@@ -53,3 +53,11 @@ def test_ui_calls_only_cases_endpoints():
     code = (STATIC / "app.js").read_text()
     assert "http://" not in code
     assert "https://" not in code
+
+
+def test_copy_reply_works_without_https(anonymous):
+    """The demo is served over plain HTTP, where navigator.clipboard does not exist."""
+    script = anonymous.get("/ui/app.js").text
+    assert 'execCommand("copy")' in script
+    assert 'copyButton("Copy reply", o.reply_draft)' in script
+    assert "navigator.clipboard?." not in script  # the old silent no-op
