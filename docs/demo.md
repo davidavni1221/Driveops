@@ -22,7 +22,7 @@
 1. `Simulator` ← לבחור `upload_disk_removed` ← `Start`.
    - מה קורה: הסימולטור שולח אירועים ושורות לוג ל־`Telemetry`. השלב נכשל, ונשמרת שורה ב־`outbox` באותה טרנזקציה. המפרסם שולח ל־`SQS`, ו־`Cases` צורך ופותח פנייה.
 2. `Queue` ← הפנייה החדשה מופיעה (סטטוס `OPEN`, בלי צוות).
-3. בתוך הפנייה ← `Start investigating` ← `Investigate with AI` (עד `50` שניות, בדרך כלל כ־`12`).
+3. בתוך הפנייה ← `Take case` ← `Investigate with AI` (עד `50` שניות, בדרך כלל כ־`12`).
 4. להראות את התשובה:
    - `Summary` ו־`Failed stage`: `UPLOAD`.
    - `Evidence (checked against the logs)`: ללחוץ על שורה ← הלוג נפתח בדיוק בה. כל ציטוט נבדק בקוד מול הלוג, ותשובה עם ציטוט מומצא נדחית.
