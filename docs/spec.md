@@ -1,6 +1,8 @@
-# DriveTrace — Failure Monitoring & Log Investigation for Drive-Data Ingestion
+# StageTrace — AI Root-Cause Investigation for Multi-Stage Data Pipelines
 
-v3.2 · 13.12.2026 · Course project. All data, logs and runbooks are synthetic; the system does not document or reproduce any company's internal system.
+**Demo domain:** drive data from test vehicles (earlier name: DriveTrace).
+
+v3.3 · 15.12.2026 · Course project. All data, logs and runbooks are synthetic; the system does not document or reproduce any company's internal system.
 
 ## 1. Business and problem
 A company collects drive data from test vehicles. A disk holds 1–3 sessions (drives). A station uploads it to the cloud (UPLOAD; reading the disk is part of the upload) and the cloud processes it (PIPELINE) before data teams can use it.
@@ -8,8 +10,10 @@ Problems reach the operations team as **alerts** (a stage failed or stalled) or 
 To answer, the operator searches two long, noisy logs (one line per second of driving) and compares them: the cause is often not in the stage the team complained about.
 **Primary user:** operations engineer. **Secondary:** teams that receive a routed case or a reply.
 
+**Beyond this domain:** the same problem exists wherever data passes several stages (capture → upload → processing) with one log per stage, e.g. genome sequencing, medical imaging, factory end-of-line tests, satellite or drone telemetry. The core (case queue, alerts, outbox/SQS, AI investigation with verified citations, retrieval) is domain-neutral; the log extraction, runbooks and scenarios are specific to drive data and would be replaced for another domain. This project implements only the drive-data domain.
+
 ## 2. Solution and scope
-DriveTrace collects stage events and logs, raises alerts, accepts tickets, and gives the operator an **AI log investigation**: which stage failed, the exact log lines that prove it, which stages are ruled out, who should handle it, and a draft reply.
+StageTrace collects stage events and logs, raises alerts, accepts tickets, and gives the operator an **AI log investigation**: which stage failed, the exact log lines that prove it, which stages are ruled out, who should handle it, and a draft reply.
 
 | In scope | Out of scope |
 |---|---|
@@ -198,7 +202,7 @@ Status 13.12.2026: 703 automated tests pass (shared 25, Telemetry 104, Cases 158
 
 ## 11. Priorities
 **Must:** everything above. Build order: skeleton + CI → simulator → Telemetry → Cases + UI → Analyzer → AWS + CD → eval.
-**If time allows:** notify the owner team on assignment (SNS); measure time-to-cause by hand vs. with DriveTrace; HTTPS and real user accounts; logs to S3 via presigned upload; OpenAPI contracts in `contracts/openapi/`. (Embeddings for retrieval are done, through RAGFlow.)
+**If time allows:** notify the owner team on assignment (SNS); measure time-to-cause by hand vs. with StageTrace; HTTPS and real user accounts; logs to S3 via presigned upload; OpenAPI contracts in `contracts/openapi/`. (Embeddings for retrieval are done, through RAGFlow.)
 
 Implementation: 12.12.2026 · First review: 13.12.2026 · Final review: 16.12.2026.
 

@@ -1,4 +1,4 @@
-// DriveTrace UI: plain JavaScript, no build step (spec §4).
+// StageTrace UI: plain JavaScript, no build step (spec §4).
 // Safety rule: data from the server is only ever put on the page with textContent
 // (through el()), never with innerHTML, so a log line can't inject HTML or scripts.
 "use strict";
@@ -207,7 +207,7 @@ function renderLogin() {
       },
     },
     el("div", { class: "login-mark" }, el("span", { class: "dot" })),
-    el("h1", {}, "DriveTrace"),
+    el("h1", {}, "StageTrace"),
     el("p", { class: "muted" }, "Investigate drive-data ingestion failures."),
     el("label", { class: "field" }, "User name", user),
     el("label", { class: "field" }, "Password", password),
