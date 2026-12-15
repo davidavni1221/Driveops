@@ -177,6 +177,9 @@ button.primary { background: var(--night); border-color: var(--night); color: va
 button.primary:hover { background: var(--violet-deep); border-color: var(--violet-deep); }
 button.ghost { background: transparent; border-color: transparent; color: var(--violet); }
 button.ghost:hover { background: var(--violet-soft); }
+/* A case-workflow step ("Take case"): outlined, so it never looks like the dark AI button. */
+button.claim { background: var(--surface); border-color: var(--violet); color: var(--violet-deep); }
+button.claim:hover { background: var(--violet-soft); }
 button.wide { width: 100%; margin-top: 4px; }
 button:disabled, button:disabled:hover { background: var(--hairline); border-color: var(--hairline); color: #9a94a3; cursor: not-allowed; }
 input, select, textarea {
@@ -234,7 +237,7 @@ input:focus, select:focus, textarea:focus, button:focus-visible {
 .side-col { position: sticky; top: 72px; }
 .side-col .card { padding: 18px 20px; }
 @media (max-width: 1000px) {
-  .case-grid { grid-template-columns: 1fr; }
+  .case-grid { grid-template-columns: minmax(0, 1fr); }  /* minmax: a wide log or table must not widen the page */
   .side-col { position: static; }
   .stats { grid-template-columns: repeat(2, 1fr); }
 }
@@ -383,3 +386,66 @@ code { font: 12px var(--mono); background: #f0eef6; color: var(--violet-deep); p
 .log .hl { background: rgba(194, 239, 78, 0.16); border-left-color: var(--lime); }
 table.compact td { white-space: nowrap; }
 table.compact td:nth-child(6) { white-space: normal; }  /* only the message wraps */
+
+/* --- phone (about 375 px wide): no sideways scrolling of the page ----------------- */
+/* A wide table or log may scroll inside its own box; the page itself never does. */
+@media (hover: none) {
+  .log a.twin { visibility: visible; }   /* no hover on a touch screen: always show the ⇄ link */
+}
+@media (max-width: 640px) {
+  /* Header in two rows (brand, then the tabs and log out); not sticky, to keep the screen for content. */
+  header { position: static; flex-wrap: wrap; height: auto; gap: 0; padding: 10px 12px 0; }
+  header nav { flex-basis: 100%; height: 40px; }
+  header nav a { padding: 0 8px; }
+  #who { display: none; }                 /* the user name; log out stays */
+  header nav button { margin-left: auto; padding: 6px 10px; }
+  main { padding: 16px 12px 32px; }
+  .error { padding: 10px 12px; }
+  h1 { font-size: 20px; overflow-wrap: anywhere; }
+  .page-head { flex-direction: column; align-items: stretch; }
+  .card { padding: 16px; }
+  .card > table { margin: 0 -16px -16px; width: calc(100% + 32px); }
+  .side-col .card { padding: 16px; }
+  .stats { gap: 8px; }
+  .stat { padding: 10px 12px; }
+  .stat strong { font-size: 24px; }
+  .toolbar.sticky { position: static; }   /* it wraps to several rows: sticky would cover the log */
+  .toolbar input[type="search"] { flex: 1 1 140px; min-width: 0; }
+
+  /* Queue: each case becomes a small card instead of a ten-column row. */
+  .queue thead { display: none; }
+  .queue, .queue tbody { display: block; }
+  .queue tbody tr { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 12px 14px; border-bottom: 1px solid var(--hairline-cool); }
+  .queue tbody tr:last-child { border-bottom: 0; }
+  .queue tbody tr:nth-child(even) { background: var(--surface-2); }
+  .queue tbody td { display: block; padding: 0; border: 0; background: transparent !important; box-shadow: none !important; white-space: normal; }
+  .queue td.summary { order: 1; flex-basis: 100%; min-width: 0; max-width: none; }
+  .queue td:nth-child(4), .queue td:nth-child(5), .queue td:nth-child(6),
+  .queue td:nth-child(8), .queue td:nth-child(10) { order: 2; font-size: 12px; }
+  .queue td:nth-child(9) { display: none; }  /* opened: "updated" is enough here */
+  .queue td.empty { flex-basis: 100%; padding: 16px 0; }
+  tr.row-OPEN { box-shadow: inset 3px 0 0 var(--c-open); }
+  tr.row-INVESTIGATING { box-shadow: inset 3px 0 0 var(--c-investigating); }
+  tr.row-ASSIGNED { box-shadow: inset 3px 0 0 var(--c-assigned); }
+
+  /* Other tables keep their columns and scroll inside their own box. */
+  table.compact { display: block; overflow-x: auto; }
+  details.more > table { width: auto; }
+
+  .verdict { gap: 14px; padding: 16px; }
+  .verdict-actions { flex-direction: row; flex-wrap: wrap; }
+  .evidence a { flex-wrap: wrap; gap: 6px 10px; }
+  .evidence .chip, .evidence .ln { min-width: 0; }
+  .evidence code { flex-basis: 100%; }
+  .evidence .go { display: none; }        /* the whole row is the link */
+  .steps { flex-direction: column; }
+  .steps .arrow { transform: rotate(90deg); }
+  .facts { grid-template-columns: repeat(2, 1fr); }
+  dl { grid-template-columns: 90px minmax(0, 1fr); }
+  .login-card { margin: 24px auto; padding: 24px; }
+
+  /* Log viewer: long lines wrap instead of running off the screen. */
+  .log div, .log a { white-space: pre-wrap; overflow-wrap: anywhere; padding: 0 10px; }
+  .log .no { width: auto; margin-right: 8px; }
+  .log a.twin { padding-left: 8px; }
+}
