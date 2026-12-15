@@ -437,7 +437,7 @@ function actionsFor(c) {
   const buttons = [];
 
   if (c.status === "OPEN") {
-    buttons.push(el("button", { class: "primary", onclick: () => patchCase(id, { status: "INVESTIGATING" }) }, "Start investigating"));
+    buttons.push(el("button", { class: "claim", title: "Marks the case as being worked on (status INVESTIGATING). Does not run the AI.", onclick: () => patchCase(id, { status: "INVESTIGATING" }) }, "Take case"));
   }
   if (c.status === "INVESTIGATING") {
     buttons.push(team, el("button", { onclick: () => patchCase(id, { status: "ASSIGNED", owner_team: team.value, note: noteValue() }) }, "Assign"));
