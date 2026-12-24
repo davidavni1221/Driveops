@@ -66,7 +66,7 @@ ssh -i ~/.ssh/david-ragflow.pem ubuntu@<EC2_HOST>
 # RAGFlow רץ? (6 קונטיינרים, ביניהם ragflow-server)
 docker ps --format '{{.Names}}'
 
-git clone https://github.com/davidavni1221/Driveops.git ~/Driveops
+git clone https://github.com/davidavni1221/StageTrace.git ~/Driveops
 cd ~/Driveops
 cp .env.example .env
 nano .env
