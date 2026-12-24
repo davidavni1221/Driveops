@@ -2,9 +2,9 @@
 
 **AI root-cause investigation for multi-stage data pipelines.**
 
-[![CI](https://github.com/davidavni1221/Driveops/actions/workflows/ci.yml/badge.svg)](https://github.com/davidavni1221/Driveops/actions/workflows/ci.yml)
+[![CI](https://github.com/davidavni1221/StageTrace/actions/workflows/ci.yml/badge.svg)](https://github.com/davidavni1221/StageTrace/actions/workflows/ci.yml)
 
-> The repository is named `Driveops`, and some internal names still use `drivetrace`. Both are earlier names of StageTrace.
+> Some internal names still use `drivetrace` or `Driveops`. Both are earlier names of StageTrace.
 
 When data passes through several stages, the team that reports a problem often sees only the symptom, and the cause may sit in an earlier stage. StageTrace compares the logs of both stages, **cites the exact log lines that explain the failure**, rules out the healthy stages, and suggests which team should handle it.
 
@@ -64,8 +64,8 @@ The AI only suggests. The operator decides who owns the case.
 Requires Docker with Compose.
 
 ```bash
-git clone https://github.com/davidavni1221/Driveops.git
-cd Driveops
+git clone https://github.com/davidavni1221/StageTrace.git
+cd StageTrace
 cp .env.example .env
 ```
 
